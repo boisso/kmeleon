@@ -37,10 +37,12 @@ class CCookiePromptService: public nsICookiePromptService
 {
 public:
 	CCookiePromptService();
-	virtual ~CCookiePromptService();
 
 	NS_DECL_ISUPPORTS
 	NS_DECL_NSICOOKIEPROMPTSERVICE
+
+protected:
+	virtual ~CCookiePromptService();
 };
 
 

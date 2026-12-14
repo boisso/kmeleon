@@ -206,7 +206,7 @@ void CCookiesViewerDlg::OnBnClickedDeleteCookies()
 			CCookie* cookie = m_CookiesList.GetAt(p);
 
 			PRBool blocked = IsDlgButtonChecked(IDC_ALLOW_DELETED) ? PR_TRUE : PR_FALSE;
-			rv = m_cookieManager->Remove(cookie->m_host, cookie->m_name, cookie->m_path, blocked);
+			rv = m_cookieManager->RemoveNative(cookie->m_host, cookie->m_name, cookie->m_path, blocked, nullptr);
 			if (NS_FAILED(rv)) 
 			{
 				AfxMessageBox(IDS_FAILED_DELETE_COOKIE,MB_OK|MB_ICONERROR);

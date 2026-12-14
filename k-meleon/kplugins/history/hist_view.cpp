@@ -509,7 +509,7 @@ int HistoryAttr(nsCOMPtr<nsIRDFNode> target, TCHAR **v)
 		len = WideCharToMultiByte(CP_ACP, 0, name, -1, s, len, NULL, NULL);
 		s[len] = 0;
 		*v = s;
-		nsMemory::Free(name);
+		free(name);
 
 		
 		return true;

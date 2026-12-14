@@ -77,7 +77,7 @@ using std::min; using std::max;
 #ifndef _AFX_NO_AFXCMN_SUPPORT
 #include <afxcmn.h>			// MFC support for Windows Common Controls
 #endif // _AFX_NO_AFXCMN_SUPPORT
-//#include <afxcontrolbars.h>     // prise en charge des MFC pour les rubans et les barres de contrôles
+//#include <afxcontrolbars.h>     // prise en charge des MFC pour les rubans et les barres de contrï¿½les
 #include <afxtempl.h>
 #include <afxole.h>
 #include <afxtoolbar.h>
@@ -131,6 +131,37 @@ using std::min; using std::max;
 #include "nsIWebBrowser.h"
 #include "nsIWebBrowserChrome.h"
 #include "nsIWebProgressListener.h"
+
+#include "mozIDOMWindow.h"
+
+// ---------------------------------------------------------------------------
+// K-Meleon port compatibility shims
+// ---------------------------------------------------------------------------
+// UXP's PRUnichar is char16_t, whereas the ATL/MFC string conversion helpers
+// (W2CT & friends) take wchar_t. char16_t and wchar_t are layout-compatible
+// 16-bit types on Windows, so bridge them with an overload rather than
+// converting every call site.
+//
+// mozilla's char16ptr_t (returned by nsString::get()) already converts to both
+// const char16_t* and const wchar_t*, which would make the two overloads below
+// ambiguous; add an exact-match overload for it as well.
+#ifdef _UNICODE
+#include <atlconv.h>
+#include "mozilla/Char16.h"
+inline LPCTSTR W2CT(const char16_t* lp)
+{
+	return W2CT(reinterpret_cast<LPCWSTR>(lp));
+}
+inline LPCTSTR W2CT(char16ptr_t lp)
+{
+	return W2CT(static_cast<const char16_t*>(lp));
+}
+#endif
+
+// nsString/nsAString use char16_t, but the app frequently converts from
+// CString (wchar_t). CString -> wchar_t* -> char16ptr_t is two user-defined
+// conversions and is rejected by the compiler; call sites should use the
+// CStringToNSString() helper in MozUtils.h instead.
 
 // nspr: 
 

@@ -18,7 +18,9 @@ class CDlgPrintListener : public nsIWebProgressListener
 // Construction
 public:
 	CDlgPrintListener(CPrintProgressDialog* aDlg);
+protected:
 	~CDlgPrintListener();
+public:
 
   NS_DECL_ISUPPORTS
   NS_DECL_NSIWEBPROGRESSLISTENER

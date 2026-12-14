@@ -31,10 +31,12 @@ class nsIX509Cert;
 #include "nsIWebNavigation.h"
 #include "nsIWebBrowser.h"
 #include "nsIWebBrowserFocus.h"
+#include "mozIDOMWindow.h"
 #include "nsIWebBrowserPrint.h"
 #include "nsIBaseWindow.h"
 #include "nsIDOMNSEditableElement.h"
 #include "nsIEditor.h"
+#include "MozUtils.h"
 
 class nsITypeAheadFind;
 class nsIDOMKeyEvent;
@@ -96,23 +98,29 @@ public:
 	
 	bool SetScrollPosition(POINT scroll)
 	{
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
 		if (mWebBrowser) mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 		if (!dom) return false;
-		return NS_SUCCEEDED(dom->ScrollTo(scroll.x, scroll.y));
+		wchar_t script[64];
+		_snwprintf(script, 64, L"window.scrollTo(%d,%d)", scroll.x, scroll.y);
+		CString result;
+		return ::InjectJS(dom, script, result);
 	}
 
 	POINT GetScrollPosition() 
 	{
 		POINT p = {0,0};
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
 		if (mWebBrowser) mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 		if (dom) {
-			int32_t s = 0;
-			dom->GetScrollX(&s);
-			p.x = s;
-			dom->GetScrollY(&s);
-			p.y = s;
+			CString r;
+			if (::InjectJS(dom, L"window.scrollX+\",\"+window.scrollY", r)) {
+				int32_t x = 0, y = 0;
+				if (_stscanf_s(r, _T("%d,%d"), &x, &y) == 2) {
+					p.x = x;
+					p.y = y;
+				}
+			}
 		}
 		return p;
 	}
@@ -131,7 +139,7 @@ public:
 		return res;
 	}
 
-	BOOL GetEditor2(nsCOMPtr<nsPIDOMWindow> piWin, nsCOMPtr<nsIEditor>& editor)
+	BOOL GetEditor2(nsCOMPtr<nsPIDOMWindowOuter> piWin, nsCOMPtr<nsIEditor>& editor)
 	{
 		if (!piWin) return FALSE;
 		nsIDocShell* docShell = piWin->GetDocShell();
@@ -163,28 +171,12 @@ public:
 
 	BOOL CanCopy2()
 	{
-		nsCOMPtr<nsIDOMWindow> dom;
-		nsresult rv;
-		if (mWebBrowser) {
-			nsCOMPtr<nsIWebBrowserFocus> focus = do_GetInterface(mWebBrowser);
-			rv = focus->GetFocusedWindow(getter_AddRefs(dom));
-			if (NS_FAILED(rv))
-				mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
-		}
-		nsCOMPtr<nsPIDOMWindow> domWindow = do_QueryInterface(dom);
-		nsCOMPtr<nsIEditor> editor;
-		nsCOMPtr<nsISelection> domSelection;
-		if (GetEditor1(editor) || GetEditor2(domWindow, editor)) {
-			editor->GetSelection(getter_AddRefs(domSelection));
-		} else {
-			domWindow->GetSelection(getter_AddRefs(domSelection));
-		}
-		NS_ENSURE_TRUE(domSelection, false);
-
-		bool selectionCollapsed = false;
-		domSelection->GetIsCollapsed(&selectionCollapsed);
-//		printf("CBrowserWrapper::CanCopy2() = %d\n", !selectionCollapsed);
-		return !selectionCollapsed;
+		// Modern equivalent: the docShell's clipboard commands know whether the
+		// current selection (editable or not) can be copied.
+		bool ret = false;
+		nsCOMPtr<nsIClipboardCommands> clipCmds = do_GetInterface(mWebBrowser);
+		if (clipCmds) clipCmds->CanCopySelection(&ret);
+		return ret;
 	}
 
 	BOOL Reload(bool force)
@@ -368,11 +360,11 @@ public:
 		return browser.forget();
 	}
 
-	already_AddRefed<nsIDOMWindow> GetContentWindow() const
+	already_AddRefed<mozIDOMWindowProxy> GetContentWindow() const
 	{
-		nsIDOMWindow* dom = nullptr;
-		if (mWebBrowser) mWebBrowser->GetContentDOMWindow(&dom);
-		return (decltype(nullptr))dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
+		if (mWebBrowser) mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
+		return dom.forget();
 	}
 
 	NS_IMETHODIMP GetWebBrowser(nsIWebBrowser **aWebBrowser) const
@@ -460,14 +452,14 @@ public:
 private:
 	BOOL AddListeners(void);
 	void RemoveListeners(void);
-	BOOL _GetSelection(nsIDOMWindow* dom, nsAString& aSelText);
-	BOOL _InjectCSS(nsIDOMWindow* dom, const wchar_t* userStyleSheet);
-	BOOL _Highlight(nsIDOMWindow* dom, const PRUnichar* backcolor, const PRUnichar* word, BOOL matchCase);
+	BOOL _GetSelection(mozIDOMWindowProxy* dom, nsAString& aSelText);
+	BOOL _InjectCSS(mozIDOMWindowProxy* dom, const wchar_t* userStyleSheet);
+	BOOL _Highlight(mozIDOMWindowProxy* dom, const PRUnichar* backcolor, const PRUnichar* word, BOOL matchCase);
 	BOOL _Save(nsIURI* aURI, nsIDOMDocument* aDocument, LPCTSTR filename, nsIURI* aReferrer, nsISupports* aDescriptor);	
 	bool CheckNode(nsIDOMElement* elem);
 	
 
 #ifndef FINDBAR_USE_TYPEAHEAD
-	void CollapseSelToStartInFrame(nsIDOMWindow* dom);
+	void CollapseSelToStartInFrame(mozIDOMWindowProxy* dom);
 #endif
 };

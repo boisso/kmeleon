@@ -115,6 +115,10 @@ pref("print.use_native_print_dialog", true);
 // Privacy
 
 pref("signon.rememberSignons", true);
+// Fill saved logins into login forms. The engine default for this pref is
+// false (Pale Moon's policy); K-Meleon has always filled saved logins in, and
+// without this the password manager only stores logins and never offers them.
+pref("signon.autofillForms", true);
 pref("capability.policy.restrictedpopups.Window.open", "allAccess");
 pref("capability.policy.restrictedpopups.sites", "");
 pref("dom.disable_open_during_load", true);
@@ -236,11 +240,17 @@ pref("dom.ipc.plugins.enabled.npswf32.dll", true);
 pref("plugins.load_appdir_plugins", true);
 pref("accessibility.typeaheadfind.flashBar", 1);
 
-pref("general.useragent.compatMode.firefox", true);
+// Do not advertise a "Firefox/" compat token: combined with the Goanna "rv:"
+// version it produces an inconsistent user-agent that Cloudflare flags as a
+// bot, answering with a managed challenge whose script never completes in
+// K-Meleon. Keep the Gecko compat token for web compatibility.
+pref("general.useragent.compatMode.firefox", false);
+pref("general.useragent.compatMode.gecko", true);
 pref("layout.spellcheckDefault", 0);
 
-// for performance !
-pref("consoleservice.enabled", false);
+// Keep console-service logging enabled: when disabled, nsConsoleService drops
+// every message, so the Error Console silently shows nothing.
+pref("consoleservice.enabled", true);
 
 // extensions
 pref("extensions.update.url", "https://versioncheck.addons.mozilla.org/update/VersionCheck.php?reqVersion=%REQ_VERSION%&id=%ITEM_ID%&version=%ITEM_VERSION%&maxAppVersion=%ITEM_MAXAPPVERSION%&status=%ITEM_STATUS%&appID=%APP_ID%&appVersion=%APP_VERSION%&appOS=%APP_OS%&appABI=%APP_ABI%&locale=%APP_LOCALE%&currentAppVersion=%CURRENT_APP_VERSION%&updateType=%UPDATE_TYPE%&compatMode=%COMPATIBILITY_MODE%");

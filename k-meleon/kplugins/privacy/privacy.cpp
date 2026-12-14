@@ -157,6 +157,7 @@ void ClearCookies()
 
 
 #include "nsIBrowserHistory.h"
+#include "prtime.h"
 
 // Clear the history
 void ClearHistory()
@@ -166,7 +167,8 @@ void ClearHistory()
 	nsCOMPtr<nsIBrowserHistory> BrowserHistory(do_GetService("@mozilla.org/browser/nav-history-service;1", &rv));
 	if (NS_FAILED(rv)) return;
 	
-	BrowserHistory->RemoveAllPages();
+	// RemoveAllPages was removed; clear the full timeframe span instead.
+	BrowserHistory->RemovePagesByTimeframe(0, PR_Now());
 }
 
 #include "nsILoginManager.h"

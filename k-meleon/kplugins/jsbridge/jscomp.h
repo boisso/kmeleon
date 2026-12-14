@@ -3,6 +3,7 @@
 #include "nsCOMArray.h"
 #include <map>
 #include <list>
+#include <string>
 class nsIObserver;
 
 #define JSBRIDGE_CID { 0x842170a0, 0x5210, 0x11db, { 0xb0, 0xde, 0x08, 0x00, 0x20, 0x0c, 0x9a, 0x66}}
@@ -52,7 +53,9 @@ class CJSCommand: public kmICommand
 	NS_DECL_KMICOMMAND
 
 	CJSCommand() {};
+protected:
 	virtual ~CJSCommand() {};
+public:
 
 	nsCString name;
 	nsCString desc;
@@ -66,7 +69,9 @@ class CJSButton : public kmIButton
 	NS_DECL_KMIBUTTON
  
 	CJSButton() {};
+protected:
 	virtual ~CJSButton() {};
+public:
 
 	string cmd;
 	string label;
@@ -82,7 +87,9 @@ public:
 	NS_DECL_NSIJSBRIDGE
  
 	CJSBridge() {};
+protected:
 	virtual ~CJSBridge() {};
+public:
 
 	void OnCreateWindow(HWND hWnd, int flag);
 	void OnSwitchTab(HWND oldhWnd, HWND newhWnd);

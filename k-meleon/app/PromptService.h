@@ -36,6 +36,7 @@ class nsIFactory;
 #include "nsIAuthPrompt.h"
 #include "nsIAuthPrompt2.h"
 #include "nsIContentPermissionPrompt.h"
+#include "mozIDOMWindow.h"
 
 #include "nsIWindowWatcher.h"
 #include "nsEmbedCID.h"
@@ -49,7 +50,6 @@ class CPromptService:	public nsIPromptFactory, public nsIPromptService, public n
 {
 public:
 	CPromptService();
-	virtual ~CPromptService();
 
 	NS_DECL_ISUPPORTS
 	NS_DECL_NSIPROMPTFACTORY
@@ -61,7 +61,8 @@ public:
 
 	// NS_DECL_NSINONBLOCKINGALERTSERVICE
 protected:
-	nsCOMPtr<nsIDOMWindow> mDomWindow;
+	virtual ~CPromptService();
+	nsCOMPtr<mozIDOMWindowProxy> mDomWindow;
 
 };
 

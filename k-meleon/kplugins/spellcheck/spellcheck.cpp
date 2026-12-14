@@ -35,21 +35,17 @@
 #include <nsMemory.h>
 #include "nsIDOMDocument.h"
 #include "nsIDocShell.h"
+#include "nsIInterfaceRequestorUtils.h"
 
 #include <nsXPCOMCID.h>
 #include <nsIProperties.h>
 #include <nsILocalFile.h>
 
 #include <nsIServiceManager.h>
-#include <nsIAccessible.h>
-#include <nsIAccessibleRetrieval.h>
-#include <ISimpleDOMText.h>
-#include <oleacc.h>
 #include <servprov.h>
 #include <mozISpellCheckingEngine.h>
 
 #include "mozilla/fallible.h"
-#include "mozilla/a11y/Accessible.h"
 
 #include "mozilla/ChaosMode.h" // ChaosMode hack
 
@@ -110,7 +106,9 @@ public:
 	NS_DECL_NSIDOMEVENTLISTENER
 
 	CDomEventListener() : mRange(nullptr), mOffset(0) {}
+protected:
 	~CDomEventListener(){}
+public:
 	BOOL Init(HWND hwnd)
 	{		
 		nsCOMPtr<nsIDOMEventTarget> mEventTarget;
@@ -166,11 +164,22 @@ protected:
 	nsresult GetDOMEventTarget (nsIWebBrowser* aWebBrowser, nsIDOMEventTarget** aTarget)
 	{
 		NS_ENSURE_ARG(aWebBrowser);
-		nsCOMPtr<nsIDOMWindow> domWin;
-		aWebBrowser->GetContentDOMWindow (getter_AddRefs(domWin));
-		NS_ENSURE_TRUE (domWin, NS_ERROR_FAILURE);
-	
-		return domWin->GetWindowRoot (aTarget);
+
+		nsCOMPtr<nsIDocShell> docShell(do_GetInterface(aWebBrowser));
+		NS_ENSURE_TRUE(docShell, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsPIDOMWindowOuter> piWin(do_GetInterface(docShell));
+		NS_ENSURE_TRUE(piWin, NS_ERROR_FAILURE);
+
+		mozilla::dom::EventTarget* eventTarget = piWin->GetChromeEventHandler();
+		NS_ENSURE_TRUE(eventTarget, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsIDOMEventTarget> target = do_QueryInterface(eventTarget);
+		NS_ENSURE_TRUE(target, NS_ERROR_FAILURE);
+
+		*aTarget = target;
+		NS_ADDREF(*aTarget);
+		return NS_OK;
 	}
 
 	nsCOMPtr<nsIDOMNode> mRange;
@@ -321,11 +330,11 @@ BOOL get_editor2(HWND hwnd, nsCOMPtr<nsIEditor>& editor)
 	target->GetOwnerDocument(getter_AddRefs(doc));
 	NS_ENSURE_TRUE(doc, FALSE);
 
-	nsCOMPtr<nsIDOMWindow> win;
+	nsCOMPtr<mozIDOMWindowProxy> win;
 	doc->GetDefaultView(getter_AddRefs(win));
 	NS_ENSURE_TRUE(win, FALSE);
 
-	nsCOMPtr<nsPIDOMWindow> piWin(do_QueryInterface(win));
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(win));
 	if (!piWin) return FALSE;
 	nsIDocShell* docShell = piWin->GetDocShell();
 	if (!docShell) return FALSE;
@@ -504,14 +513,14 @@ struct miniWords
 	void sort();
 private:
 	static bool comp(PRUnichar *a, PRUnichar *b) {
-		return wcscmp(a, b) < 0;
+		return wcscmp(reinterpret_cast<const wchar_t*>(a), reinterpret_cast<const wchar_t*>(b)) < 0;
 	}
 	int m_length, m_size;
 	PRUnichar** m_words;
 };
 
 miniWords::miniWords(int size) : m_length(0), m_size(0), m_words(0) {
-	m_words = (PRUnichar**) nsMemory::Alloc(sizeof(PRUnichar*) * size);
+	m_words = (PRUnichar**) malloc(sizeof(PRUnichar*) * size);
 	if (m_words) {
 		m_size = size;
 	}
@@ -521,9 +530,9 @@ void miniWords::clear()
 {
 	if (m_words) {
 		for (int i = 0; i < m_length; ++ i) {
-			nsMemory::Free(m_words[i]);
+			free(m_words[i]);
 		}
-		nsMemory::Free(m_words);
+		free(m_words);
 		m_words = 0;
 		m_length = m_size = 0;
 	}
@@ -541,7 +550,7 @@ struct miniPtr
 {
 	/* construct by pointer */
 	miniPtr(T* p = 0) : m_ptr(p) {}
-	~miniPtr() { if (m_ptr) nsMemory::Free(m_ptr); }
+	~miniPtr() { if (m_ptr) free(m_ptr); }
 	operator T* () { return m_ptr; }
 	T** operator&() { return &m_ptr; }
 private:
@@ -610,8 +619,8 @@ INT select_menu(HWND hwnd, miniWords& suggest, miniWords& dics, const wchar_t* c
 	for (int i = 0, id = 0x1000; i < dics.length(); ++ i, ++ id) {
 		UINT flags = MF_STRING;
 		// lstrcmpW can't compare correctly.
-		flags |= wcscmp(current, dics[i]) ? MF_ENABLED : MF_CHECKED | MF_GRAYED;
-		if (! append_menu(hDics, flags, id, dics[i])) {
+		flags |= wcscmp(reinterpret_cast<const wchar_t*>(current), reinterpret_cast<const wchar_t*>(dics[i])) ? MF_ENABLED : MF_CHECKED | MF_GRAYED;
+		if (! append_menu(hDics, flags, id, reinterpret_cast<const wchar_t*>(dics[i]))) {
 			return -1;
 		}
 	}
@@ -624,7 +633,7 @@ INT select_menu(HWND hwnd, miniWords& suggest, miniWords& dics, const wchar_t* c
 	if (hMenu == NULL) return -1;
 	// append suggested word
 	for (int i = 0, id = 0x2000; i < suggest.length(); ++ i, ++ id) {
-		if (! append_menu(hMenu, MF_ENABLED | MF_STRING, id, suggest[i])) {
+		if (! append_menu(hMenu, MF_ENABLED | MF_STRING, id, reinterpret_cast<const wchar_t*>(suggest[i]))) {
 			return -1;
 		}
 	}
@@ -660,51 +669,16 @@ int message_box(HWND hwnd, LPCSTR lpText, LPCSTR lpTitle, UINT style)
 	return MessageBoxA(hwnd, kPlugin.kFuncs->Translate(lpText), kPlugin.kFuncs->Translate(lpTitle), style);
 }
 
-/*
+/* 
   Get screen position of a word by accesibility API
   provided mozilla and windows .
  */
 BOOL get_word_pos(HWND hwnd, nsCOMPtr<nsIDOMNode>& node, PRInt32 offset, int& rx, int& ry)
 {
-	nsresult rv;
-	
-	nsCOMPtr<nsIAccessibleRetrieval> accessibleretrieval = do_GetService("@mozilla.org/accessibleRetrieval;1");
-	NS_ENSURE_TRUE(accessibleretrieval, FALSE);
-	
-	nsCOMPtr<nsIAccessible> accessible;
-	rv = accessibleretrieval->GetAccessibleFor(node, getter_AddRefs(accessible));
-	NS_ENSURE_SUCCESS(rv, FALSE);
-	NS_ENSURE_TRUE(accessible, FALSE);
-	
-	// below code is related with Microsoft Active Accessibility
-	
-	mozilla::a11y::Accessible* acc = accessible->ToInternalAccessible();
-	
-	// This is MS COM component, isn't XPCOM.
-	IAccessible* pAccessible = NULL;
-	acc->GetNativeInterface((void**) &pAccessible);
-	NS_ENSURE_SUCCESS(rv, FALSE);
-	NS_ENSURE_TRUE(pAccessible, FALSE);
-	
-	HRESULT hresult;
-	IServiceProvider *pServProv = NULL;
-	hresult = pAccessible->QueryInterface(IID_IServiceProvider, (void**) &pServProv);
-	pAccessible->Release();
-	if (FAILED(hresult) || pServProv == NULL) return FALSE;
-	
-	const GUID refguid = {0x0c539790, 0x12e4, 0x11cf, 0xb6, 0x61, 0x00, 0xaa, 0x00, 0x4c, 0xd6, 0xd8};
-	ISimpleDOMText *pSimpleDOMText = NULL;
-	hresult = pServProv->QueryService(refguid, IID_ISimpleDOMText, (void**) &pSimpleDOMText);
-	pServProv->Release();
-	if (FAILED(hresult) || pSimpleDOMText == NULL) return FALSE;
-	
-	int x, y, w, h;
-	hresult = pSimpleDOMText->get_clippedSubstringBounds(offset, offset + 1, &x, &y, &w, &h);
-	pSimpleDOMText->Release();
-	if (FAILED(hresult)) return FALSE;
-	
-	rx = x; ry = y + h;
-	return TRUE;
+	// The legacy nsIAccessible / nsIAccessibleRetrieval / ISimpleDOMText API
+	// used here was removed in the UXP accessibility rewrite. Report failure
+	// so the caller falls back to a default popup position.
+	return FALSE;
 }
 
 
@@ -848,7 +822,7 @@ BOOL DoCommand(HWND hwnd, BOOL bHere)
 			NS_ENSURE_SUCCESS(rv, FALSE);
 			if (! w) break;
 			if (! *w) {
-				nsMemory::Free(w);
+				free(w);
 				break;
 			}
 			suggests.push(w);

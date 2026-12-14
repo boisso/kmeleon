@@ -5,6 +5,7 @@
 #include "../../shared/rapidjson/filestream.h" 
 #include "../../shared/rapidjson/writer.h" 
 #include <fstream>
+#include <memory>
 
 /*
 {
@@ -275,7 +276,7 @@ bool SessionStore::Load()
 		if (_tstat(sessionFile, &st) == -1)
 			return false;
 		
-		std::auto_ptr<char> input(new char[st.st_size+1]);
+		std::unique_ptr<char[]> input(new char[st.st_size+1]);
 		f.read(input.get(), st.st_size);
 		input.get()[f.gcount()] = 0;
 

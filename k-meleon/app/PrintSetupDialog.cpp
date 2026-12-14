@@ -44,7 +44,8 @@ static float GetFloatFromStr(const TCHAR * aStr, float aMaxVal = 5.0)
 static PRUnichar* GetUnicodeFromCString(const CString& aStr)
 {
 #ifdef _UNICODE
-    nsString str(aStr);
+    nsString str;
+    str.Assign(reinterpret_cast<const char16_t*>(aStr.GetString()), aStr.GetLength());
 #else
     nsString str;
     NS_CStringToUTF16(nsCString(aStr), NS_CSTRING_ENCODING_ASCII, str);
@@ -164,28 +165,28 @@ void CPrintSetupDialog::SetPrintSettings(nsIPrintSettings* aPrintSettings)
 
     PRUnichar* uStr;
     aPrintSettings->GetHeaderStrLeft(&uStr);
-		m_HeaderLeft = uStr;
-    if (uStr != nullptr) nsMemory::Free(uStr);
+		m_HeaderLeft = W2CT(uStr);
+    if (uStr != nullptr) free(uStr);
 
     aPrintSettings->GetHeaderStrCenter(&uStr);
-		m_HeaderMiddle = uStr;
-    if (uStr != nullptr) nsMemory::Free(uStr);
+		m_HeaderMiddle = W2CT(uStr);
+    if (uStr != nullptr) free(uStr);
 
     aPrintSettings->GetHeaderStrRight(&uStr);
-		m_HeaderRight = uStr;
-    if (uStr != nullptr) nsMemory::Free(uStr);
+		m_HeaderRight = W2CT(uStr);
+    if (uStr != nullptr) free(uStr);
 
     aPrintSettings->GetFooterStrLeft(&uStr);
-		m_FooterLeft = uStr;
-    if (uStr != nullptr) nsMemory::Free(uStr);
+		m_FooterLeft = W2CT(uStr);
+    if (uStr != nullptr) free(uStr);
 
     aPrintSettings->GetFooterStrCenter(&uStr);
-		m_FooterMiddle = uStr;
-    if (uStr != nullptr) nsMemory::Free(uStr);
+		m_FooterMiddle = W2CT(uStr);
+    if (uStr != nullptr) free(uStr);
 
     aPrintSettings->GetFooterStrRight(&uStr);
-		m_FooterRight = uStr;
-    if (uStr != nullptr) nsMemory::Free(uStr);
+		m_FooterRight = W2CT(uStr);
+    if (uStr != nullptr) free(uStr);
 
   }
 }
@@ -217,27 +218,27 @@ void CPrintSetupDialog::GetPrintSettings(nsIPrintSettings* aPrintSettings)
     PRUnichar* uStr;
     uStr = GetUnicodeFromCString(m_HeaderLeft);
     aPrintSettings->SetHeaderStrLeft(uStr);
-    if (uStr != nullptr) nsMemory::Free(uStr);
+    if (uStr != nullptr) free(uStr);
 
     uStr = GetUnicodeFromCString(m_HeaderMiddle);
     aPrintSettings->SetHeaderStrCenter(uStr);
-    if (uStr != nullptr) nsMemory::Free(uStr);
+    if (uStr != nullptr) free(uStr);
 
     uStr = GetUnicodeFromCString(m_HeaderRight);
     aPrintSettings->SetHeaderStrRight(uStr);
-    if (uStr != nullptr) nsMemory::Free(uStr);
+    if (uStr != nullptr) free(uStr);
 
     uStr = GetUnicodeFromCString(m_FooterLeft);
     aPrintSettings->SetFooterStrLeft(uStr);
-    if (uStr != nullptr) nsMemory::Free(uStr);
+    if (uStr != nullptr) free(uStr);
 
     uStr = GetUnicodeFromCString(m_FooterMiddle);
     aPrintSettings->SetFooterStrCenter(uStr);
-    if (uStr != nullptr) nsMemory::Free(uStr);
+    if (uStr != nullptr) free(uStr);
 
     uStr = GetUnicodeFromCString(m_FooterRight);
     aPrintSettings->SetFooterStrRight(uStr);
-    if (uStr != nullptr) nsMemory::Free(uStr);
+    if (uStr != nullptr) free(uStr);
 }
 
 void CPrintSetupDialog::OnOK() 

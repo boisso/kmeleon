@@ -16,6 +16,7 @@ static NS_DEFINE_CID(kDownloadCID, NS_DOWNLOAD_CID);
 #include "nsIExternalHelperAppService.h"
 #include "nsIHelperAppLauncherDialog.h"
 #include "nsIContentHandler.h"
+#include "mozIDOMWindow.h"
 
 // Idiot callback function
 typedef void (*ProgressDialogCallback)(char* uri, LPCTSTR file, nsresult, void*);
@@ -27,7 +28,6 @@ public:
 
 	// ctor/dtor
 	CUnknownContentTypeHandler() {}
-	virtual ~CUnknownContentTypeHandler() {}
 
 	// This class implements the nsISupports interface functions.
 	NS_DECL_ISUPPORTS
@@ -41,9 +41,10 @@ public:
 	NS_IMETHOD Show(CWnd* parent = NULL);
 
 protected:
+	virtual ~CUnknownContentTypeHandler() {}
 	CString GetTypeName();
 	nsCOMPtr<nsIHelperAppLauncher> mAppLauncher;
-	nsCOMPtr<nsIDOMWindow> mDomWindow;
+	nsCOMPtr<mozIDOMWindowProxy> mDomWindow;
 
 }; // CUnknownContentTypeHandler
 
@@ -69,7 +70,6 @@ public:
 	NS_DECL_NSITRANSFER
 
 	CProgressDialog(BOOL bAuto=TRUE);
-	virtual ~CProgressDialog();
 
 	void InitPersist(nsIURI *aSource, nsIFile *aTarget, nsIWebBrowserPersist *aPersist, BOOL bShowDialog);
 
@@ -81,6 +81,7 @@ public:
 	void Close();
 
 protected:
+	virtual ~CProgressDialog();
 	//nsCOMPtr<nsIObserver> mObserver;
 	//nsCOMPtr<nsIWebBrowserPersist> mPersist;
 	nsCOMPtr<nsIHelperAppLauncher> m_HelperAppLauncher;

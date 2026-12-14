@@ -367,7 +367,9 @@ var gBlacklist = ("@mozilla.org/permissionmanager;1" in Cc)?{
 
 	ALLOW_DOMAIN: Ci.nsIPermissionManager.ALLOW_ACTION,
 	DENY_DOMAIN: Ci.nsIPermissionManager.DENY_ACTION,
-	ALL_DOMAINS: Cc["@mozilla.org/network/io-service;1"].getService(Ci.nsIIOService).newURI("http://*/", null, null),
+	// Newer Gecko (UXP) rejects a wildcard host ("http://*/") in newURI(); use a
+	// reserved placeholder host for the "all domains" (global) permission test.
+	ALL_DOMAINS: Cc["@mozilla.org/network/io-service;1"].getService(Ci.nsIIOService).newURI("http://console2.invalid/", null, null),
 
 	listen: function(aRow)
 	{

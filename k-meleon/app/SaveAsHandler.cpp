@@ -175,7 +175,7 @@ NS_IMETHODIMP CSaveAsHandler::Save(const char* contentType, const char* disposit
 	}
 
 	if (!fileName.Length())
-		fileName = L"Untitled";
+		fileName = NS_LITERAL_STRING("Untitled");
 
 	CString extension; 
 	CString description;
@@ -396,7 +396,7 @@ NS_IMETHODIMP CSaveAsHandler::DownloadTo(nsString& aFilename, BOOL isHTML, int s
 				// Any images etc in the doc will be saved to a dir
 				// with the name c:\tmp\junk_files
 #ifdef _UNICODE
-				rv = NS_NewLocalFile(nsDependentString(strDataPath), TRUE, getter_AddRefs(dataFolder));
+				rv = NS_NewLocalFile(CStringToNSString(strDataPath), TRUE, getter_AddRefs(dataFolder));
 #else
 				rv = NS_NewNativeLocalFile(nsDependentCString(strDataPath), TRUE, getter_AddRefs(dataFolder));
 #endif

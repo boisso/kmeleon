@@ -194,7 +194,7 @@ CBrowserView::CBrowserView()
 
 	m_tempFileCount = 0;
 
-	m_contextNode = NULL;
+	m_contextNode = nullptr;
 
 //	m_refreshBackButton = FALSE;
 //	m_refreshForwardButton = FALSE;
@@ -305,7 +305,7 @@ void CBrowserView::OnNewUrlEnteredInUrlBar()
 	m_pWindow->SetActive(TRUE);
 
 #ifdef INTERNAL_SITEICONS
-   GetBrowserGlue()->mIconURI = NULL;
+   GetBrowserGlue()->mIconURI = nullptr;
 #endif
 
 	// Ugly hack: needed because I can get an OnCbnEditchange 
@@ -441,7 +441,7 @@ void CBrowserView::OnNavForceReload()
 #ifdef INTERNAL_SITEICONS
 	if (GetBrowserGlue()->mIconURI) {
 		theApp.favicons.RefreshIcon(GetBrowserGlue()->mIconURI);
-		GetBrowserGlue()->mIconURI = NULL;
+		GetBrowserGlue()->mIconURI = nullptr;
 	}
 #endif
 	_OnNavReload(TRUE);
@@ -1124,8 +1124,8 @@ void CBrowserView::Highlight(const wchar_t* string, BOOL matchCase)
 
 	if (string && string[0])
 	{
-		m_pWindow->Highlight(L"Yellow", string, matchCase);
-		m_lastHighlightWord = string;
+		m_pWindow->Highlight(reinterpret_cast<const PRUnichar*>(L"Yellow"), reinterpret_cast<const PRUnichar*>(string), matchCase);
+		m_lastHighlightWord.Assign(reinterpret_cast<const char16_t*>(string), (uint32_t)wcslen(string));
 	}
 	else
 	{

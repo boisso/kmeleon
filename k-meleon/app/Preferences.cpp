@@ -97,8 +97,9 @@ public:
 		m_method = method;
 	}
 
+protected:
 	~CPrefObserver() {}
-
+public:
 	NS_DECL_ISUPPORTS;
 	NS_DECL_NSIOBSERVER;
 
@@ -450,7 +451,7 @@ int CPreferences::GetString(const char *preference, wchar_t *retVal, const wchar
 	nsCString string;
 	nsString unicode;
     if (!m_prefs || !NS_SUCCEEDED(m_prefs->GetCharPref(preference, getter_Copies(string))))
-		unicode = defaultVal;
+		unicode.Assign(reinterpret_cast<const char16_t*>(defaultVal));
 	else
 		NS_CStringToUTF16(string, NS_CSTRING_ENCODING_UTF8, unicode);
 	

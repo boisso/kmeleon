@@ -47,8 +47,20 @@
 // DO NOT COPY THIS CODE INTO YOUR SOURCE!  USE NS_IMPL_NSGETMODULE()
 
 #include "mozilla-config.h"
+#include <stdlib.h>
+#include <string.h>
+
 #include "nsMemory.h"
 #include "nsCOMPtr.h"
+
+// nsMemory::Alloc/Clone no longer exist in modern UXP; provide local equivalents.
+static void* km_nsMemory_Clone(const void* aPtr, size_t aSize)
+{
+    void* p = malloc(aSize);
+    if (p)
+        memcpy(p, aPtr, aSize);
+    return p;
+}
 #include "nsIComponentManager.h"
 #include "nsIComponentRegistrar.h"
 #include "nsGenericFactory.h"
@@ -103,7 +115,7 @@ NS_IMETHODIMP nsGenericFactory::GetScriptableHelper(nsIXPCScriptable** retval){
 NS_IMETHODIMP nsGenericFactory::GetContractID(char **aContractID)
 {
     if (mInfo->mContractID) {
-        *aContractID = (char *)nsMemory::Alloc(strlen(mInfo->mContractID) + 1);
+        *aContractID = (char *)malloc(strlen(mInfo->mContractID) + 1);
         if (!*aContractID)
             return NS_ERROR_OUT_OF_MEMORY;
         strcpy(*aContractID, mInfo->mContractID);
@@ -117,7 +129,7 @@ NS_IMETHODIMP nsGenericFactory::GetClassDescription(char * *aClassDescription)
 {
     if (mInfo->mDescription) {
         *aClassDescription = (char *)
-            nsMemory::Alloc(strlen(mInfo->mDescription) + 1);
+            malloc(strlen(mInfo->mDescription) + 1);
         if (!*aClassDescription)
             return NS_ERROR_OUT_OF_MEMORY;
         strcpy(*aClassDescription, mInfo->mDescription);
@@ -131,7 +143,7 @@ NS_IMETHODIMP nsGenericFactory::GetClassID(nsCID * *aClassID)
 {
     *aClassID =
         reinterpret_cast<nsCID*>
-                        (nsMemory::Clone(&mInfo->mCID, sizeof mInfo->mCID));
+                        (km_nsMemory_Clone(&mInfo->mCID, sizeof mInfo->mCID));
    if (! *aClassID)
         return NS_ERROR_OUT_OF_MEMORY;
     return NS_OK;

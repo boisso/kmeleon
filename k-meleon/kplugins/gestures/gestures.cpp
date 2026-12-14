@@ -94,7 +94,7 @@ public:
 
 };
 
-WinData<nsCOMPtr<CDomEventListener>> winData;
+WinData<nsCOMPtr<nsIDOMEventListener>> winData;
 
 long DoMessage(const char *to, const char *from, const char *subject, long data1, long data2)
 {
@@ -168,14 +168,14 @@ void Create(HWND parent){
 }
 
 void CreateTab(HWND hWndParent, HWND hTab) {
-    nsCOMPtr<CDomEventListener>& l = winData.Attach(hWndParent);
+    nsCOMPtr<nsIDOMEventListener>& l = winData.Attach(hWndParent);
     if (!l) l = new CDomEventListener(hWndParent);
-    l->Init(hTab);
+    static_cast<CDomEventListener*>(l.get())->Init(hTab);
 }
 
 void DestroyTab(HWND hWndParent, HWND hTab) {
-    nsCOMPtr<CDomEventListener>& l = winData.Attach(hWndParent);
-    if (l) l->Done(hTab);
+    nsCOMPtr<nsIDOMEventListener>& l = winData.Attach(hWndParent);
+    if (l) static_cast<CDomEventListener*>(l.get())->Done(hTab);
 }
 
 void Destroy(HWND hWnd) {

@@ -948,9 +948,43 @@ MacroFile* LoadMacros(const TCHAR *filename)
 /************* misc *******************/
 
 
+// Macro errors are reported to the Error Console with the on-disk file name.
+// The console turns that string into a "view-source:" link, and
+// "view-source:F:\dir\file.kmm" parses "f" as the URL scheme, which no handler
+// (and no Windows file association) provides, so the link failed with
+// NS_ERROR_UNKNOWN_PROTOCOL. Report a file:/// URL instead.
+static std::string FileNameToURL(const char* filename)
+{
+	if (!filename || !*filename)
+		return std::string();
+
+	std::string path(filename);
+
+	// Already a URL (chrome://, resource://, file://, ...)? Leave it alone.
+	if (path.find("://") != std::string::npos)
+		return path;
+
+	for (size_t i = 0; i < path.size(); ++i)
+	{
+		if (path[i] == '\\')
+			path[i] = '/';
+	}
+
+	// Drive path: F:\dir\file.kmm -> file:///F:/dir/file.kmm
+	if (path.size() >= 2 && path[1] == ':')
+		return "file:///" + path;
+
+	// UNC path: \\server\share\file.kmm -> file://server/share/file.kmm
+	if (path.size() >= 2 && path[0] == '/' && path[1] == '/')
+		return "file:" + path;
+
+	return path;
+}
+
 void DoError(const char* msg, const char* filename, int line)
 {
-	kPlugin.kFuncs->LogMessage("macro", msg, filename, line, errorFlag);
+	std::string url = FileNameToURL(filename);
+	kPlugin.kFuncs->LogMessage("macro", msg, url.c_str(), line, errorFlag);
 }
 
 std::string strTrim(const std::string& instr)

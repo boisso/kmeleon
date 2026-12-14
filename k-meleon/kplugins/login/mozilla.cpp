@@ -170,12 +170,13 @@ NS_IMETHODIMP AutocompletePopup::OpenAutocompletePopup(nsIAutoCompleteInput *inp
 	rv = element->GetOwnerDocument(getter_AddRefs(domDoc));
 	NS_ENSURE_SUCCESS(rv, rv);
 
-	nsCOMPtr<nsIDOMWindow> domWin;
+	nsCOMPtr<mozIDOMWindowProxy> domWin;
 	rv = domDoc->GetDefaultView(getter_AddRefs(domWin));
 	NS_ENSURE_SUCCESS(rv, rv);
 
-	nsCOMPtr<nsIWebNavigation> webNav(do_GetInterface(domWin));
-	nsCOMPtr<nsIDocShell> docShell = do_QueryInterface(webNav);
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(domWin));
+	NS_ENSURE_TRUE(piWin, NS_ERROR_NOT_AVAILABLE);
+	nsCOMPtr<nsIDocShell> docShell = piWin->GetDocShell();
 	NS_ENSURE_TRUE(docShell, NS_ERROR_NOT_AVAILABLE);
 
 	nsCOMPtr<nsIContentViewer> contentViewer;
@@ -212,7 +213,9 @@ NS_IMETHODIMP AutocompletePopup::OpenAutocompletePopup(nsIAutoCompleteInput *inp
 	rect->GetLeft(&left);
 	rect->GetBottom(&bottom);
 	rect->GetWidth(&width);	
-	domWin->GetDevicePixelRatio(&ratio);
+	// K-Meleon port: GetDevicePixelRatio now requires a CallerType (internal API).
+	// Approximate the device pixel ratio from the system DPI.
+	ratio = (float)GetDPI() / 96.0f;
 
 	// Calculate offset, toolbars
 	// Should make the view as parent?
@@ -233,7 +236,7 @@ NS_IMETHODIMP AutocompletePopup::OpenAutocompletePopup(nsIAutoCompleteInput *inp
 	}
 
 	::SetWindowPos(hList, HWND_TOP,left*ratio+offsetX, posY+offsetY, width*ratio,height,SWP_SHOWWINDOW);
-	Invalidate();
+	Invalidate(nsIAutoCompletePopup::INVALIDATE_REASON_NEW_RESULT);
 	return NS_OK;
 }
 
@@ -258,7 +261,7 @@ NS_IMETHODIMP AutocompletePopup::ClosePopup()
 }
 
 /* void invalidate (); */
-NS_IMETHODIMP AutocompletePopup::Invalidate()
+NS_IMETHODIMP AutocompletePopup::Invalidate(uint16_t reason)
 {
 	if (!mInput) return NS_OK;
 	::SendMessage(hList, LB_RESETCONTENT, 0, 0);

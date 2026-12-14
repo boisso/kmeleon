@@ -28,7 +28,6 @@
 #include "Utils.h"
 
 #include "nsIBaseWindow.h"
-#include "nsIWidget.h"
 #include "nsISHistory.h"
 #include "nsISHEntry.h"
 #include "nsIDOMHTMLFrameSetElement.h"
@@ -53,6 +52,14 @@
 #include "nsISSLStatusProvider.h"
 #include "nsICertificateDialogs.h"
 #include "nsIScriptSecurityManager.h"
+
+#include "mozIDOMWindow.h"
+#include "nsPIDOMWindow.h"
+#include "nsIDOMDocument.h"
+#include "nsIDocument.h"
+// K-Meleon port: mozilla/dom/Selection.h and mozilla/ErrorResult.h are
+// internal-API headers and cannot be used with the external string API; use
+// nsISelection via nsPIDOMWindowOuter::GetSelection() instead.
 
 #include "nsIDOMHTMLDocument.h"
 #include "nsIDOMHTMLTextAreaElement.h"
@@ -88,12 +95,14 @@
 #include "nsIDocument.h"
 #include "nsIPrintSettings.h"
 #include "nsIScrollable.h"
+#include "nsITextScroll.h"
+#include "mozilla/dom/ScriptSettings.h"
 
-static const PRUnichar kSpan[] = L"span";
-static const PRUnichar kStyle[] = L"style";
-static const PRUnichar kClass[] = L"class";
-static const PRUnichar kHighlighClassName[] = L"km_hightlight_class";
-static const PRUnichar kDefaultHighlightStyle[] = L"display: inline;font-size: inherit;padding: 0;color: black;background-color: yellow;";
+static const PRUnichar kSpan[] = u"span";
+static const PRUnichar kStyle[] = u"style";
+static const PRUnichar kClass[] = u"class";
+static const PRUnichar kHighlighClassName[] = u"km_hightlight_class";
+static const PRUnichar kDefaultHighlightStyle[] = u"display: inline;font-size: inherit;padding: 0;color: black;background-color: yellow;";
 /* */
 
 CBrowserWrapper::CBrowserWrapper(void)
@@ -203,7 +212,7 @@ BOOL CBrowserWrapper::CreateBrowser(CWnd* parent, uint32_t chromeFlags)
 
 	CRect rect;
 	parent->GetClientRect(rect);
-	rv = mBaseWindow->InitWindow(nsNativeWidget(parent->GetSafeHwnd()), nullptr, 0, 0, rect.Width(), rect.Height());
+	rv = mBaseWindow->InitWindow((void*)parent->GetSafeHwnd(), nullptr, 0, 0, rect.Width(), rect.Height());
 	rv = mBaseWindow->Create();
 	
 	// Eagerly create an about:blank content viewer with the right principal here,
@@ -215,8 +224,7 @@ BOOL CBrowserWrapper::CreateBrowser(CWnd* parent, uint32_t chromeFlags)
 		do_GetService(NS_SCRIPTSECURITYMANAGER_CONTRACTID, &rv);
 	if (ssm) { // Sometimes this happens really early  See bug 793370.
 		nsCOMPtr<nsIPrincipal> principal;
-		nsCOMPtr<nsIXPConnect> xpconnect = do_GetService("@mozilla.org/js/xpc/XPConnect;1");
-		JSContext* cx = xpconnect->GetCurrentJSContext();
+		JSContext* cx = mozilla::dom::danger::GetJSContext();
 		if (cx) {
 			JSCompartment *compartment = js::GetContextCompartment(cx);
 			if (compartment) {
@@ -259,7 +267,7 @@ BOOL CBrowserWrapper::CreateBrowser(CWnd* parent, uint32_t chromeFlags)
 	nsCOMPtr<nsPIDOMWindow> piWin;
 
 	// get the content DOM window for that web browser
-	nsCOMPtr<nsIDOMWindow> domWindow;
+	nsCOMPtr<mozIDOMWindowProxy> domWindow;
 	mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
 	if (!domWindow)
 	return NS_ERROR_FAILURE;
@@ -457,7 +465,7 @@ CString CBrowserWrapper::GetTitle()
 	NS_ENSURE_TRUE(idlStrTitle, _T(""));
 
 	CString title = PRUnicharToCString(idlStrTitle);
-	nsMemory::Free(idlStrTitle);
+	free(idlStrTitle);
 	return title;
 }
 
@@ -487,13 +495,17 @@ CString CBrowserWrapper::GetLang()
 {
 	nsresult rv;
 
-	nsCOMPtr<nsIDOMWindow> domWindow;
+	nsCOMPtr<mozIDOMWindowProxy> domWindow;
 	rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
 	NS_ENSURE_SUCCESS(rv, L"");
 
-	nsCOMPtr<nsIDOMDocument> document;
-	rv = domWindow->GetDocument(getter_AddRefs(document));
-	NS_ENSURE_SUCCESS(rv, L"");
+	nsCOMPtr<nsPIDOMWindowOuter> piWindow(do_QueryInterface(domWindow));
+	NS_ENSURE_TRUE(piWindow, L"");
+	nsIDocShell* docShell = piWindow->GetDocShell();
+	NS_ENSURE_TRUE(docShell, L"");
+
+	nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
+	NS_ENSURE_TRUE(document, L"");
 
 	nsCOMPtr<nsIDOMElement> element;
 	document->GetDocumentElement(getter_AddRefs(element));
@@ -569,19 +581,20 @@ BOOL CBrowserWrapper::ForceCharset(const char *aCharSet)
 
 BOOL CBrowserWrapper::ScrollBy(int32_t dx, int32_t dy)
 {
-	nsCOMPtr<nsIDOMWindow> dom;
+	// K-Meleon port: nsIDOMWindow::ScrollBy was removed from the frozen API
+	// (scrolling a window is now only exposed through WebIDL bindings). Fall
+	// back to line-based scrolling when the window supports nsITextScroll.
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 	mWebBrowserFocus->GetFocusedWindow(getter_AddRefs(dom));
-	if (!dom) {
-		nsCOMPtr<nsIDOMElement> element;
-		mWebBrowserFocus->GetFocusedElement(getter_AddRefs(element));
-		if (element) {
-			nsCOMPtr<nsIDOMNode> node(do_QueryInterface(element));
-		}
+	if (!dom)
 		mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
-	}
 	NS_ENSURE_TRUE(dom, FALSE);
 
-	return NS_SUCCEEDED(dom->ScrollBy (dx, dy));
+	nsCOMPtr<nsITextScroll> textScroll = do_QueryInterface(dom);
+	if (!textScroll) return FALSE;
+	(void)dx;
+	if (dy) textScroll->ScrollByLines(dy);
+	return TRUE;
 }
 
 already_AddRefed<nsIContentViewer> CBrowserWrapper::GetContentViewer()
@@ -634,27 +647,19 @@ BOOL CBrowserWrapper::ChangeFullZoom(int change)
 
 BOOL CBrowserWrapper::SetTextSize(float textzoom)
 {
-	nsresult rv;
+	nsCOMPtr<nsIContentViewer> contentViewer = GetContentViewer();
+	NS_ENSURE_TRUE(contentViewer, FALSE);
 
-	nsCOMPtr<nsIDOMWindow> domWindow;
-	rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
-	NS_ENSURE_SUCCESS(rv, FALSE);
-
-	rv = domWindow->SetTextZoom(textzoom);
-	return NS_SUCCEEDED(rv);
+	return NS_SUCCEEDED(contentViewer->SetTextZoom(textzoom));
 }
 
 float CBrowserWrapper::GetTextSize()
 {
-	nsresult rv;
+	nsCOMPtr<nsIContentViewer> contentViewer = GetContentViewer();
+	NS_ENSURE_TRUE(contentViewer, -1);
 
-	nsCOMPtr<nsIDOMWindow> domWindow;
-	rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
-	NS_ENSURE_SUCCESS(rv, -1);
-
-	float textzoom;
-	rv = domWindow->GetTextZoom(&textzoom);
-	return NS_SUCCEEDED(rv) ? textzoom : -1;
+	float textzoom = 1.0f;
+	return NS_SUCCEEDED(contentViewer->GetTextZoom(&textzoom)) ? textzoom : -1;
 }
 
 BOOL CBrowserWrapper::ChangeTextSize(int change)
@@ -770,7 +775,7 @@ BOOL CBrowserWrapper::GetSHistoryInfoAt(PRInt32 index, CString& title, CString& 
 	NS_ENSURE_TRUE(NS_SUCCEEDED(rv) && title, FALSE);
 
 	title = PRUnicharToCString(nsTitle);
-	nsMemory::Free(nsTitle);
+	free(nsTitle);
 
 	nsCOMPtr<nsIURI> uri;
 	he->GetURI(getter_AddRefs(uri));
@@ -874,7 +879,7 @@ BOOL CBrowserWrapper::PrintPreview()
 
 	if (!mPrintSettings) InitPrintSettings();
 
-	nsCOMPtr<nsIDOMWindow> dom;	
+	nsCOMPtr<mozIDOMWindowProxy> dom;	
 	nsresult rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 	NS_ENSURE_SUCCESS(rv, FALSE);
 
@@ -901,15 +906,20 @@ BOOL CBrowserWrapper::PrintPreview()
 	return NS_SUCCEEDED(rv);
 }
 
-BOOL CBrowserWrapper::_InjectCSS(nsIDOMWindow* dom, const wchar_t* userStyleSheet)
+BOOL CBrowserWrapper::_InjectCSS(mozIDOMWindowProxy* dom, const wchar_t* userStyleSheet)
 {
 	if (!dom) return FALSE;
 
 	nsresult rv;
 
-	nsCOMPtr<nsIDOMDocument> document;
-	rv = dom->GetDocument(getter_AddRefs(document));
-	NS_ENSURE_SUCCESS(rv, FALSE);
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(dom));
+	if (!piWin) return FALSE;
+
+	nsIDocShell* docShell = piWin->GetDocShell();
+	if (!docShell) return FALSE;
+
+	nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
+	NS_ENSURE_TRUE(document, FALSE);
 
 	nsCOMPtr<nsIDOMElement> styleElement;
 	rv = document->CreateElement(nsDependentString(L"style"), getter_AddRefs(styleElement));
@@ -937,26 +947,20 @@ BOOL CBrowserWrapper::_InjectCSS(nsIDOMWindow* dom, const wchar_t* userStyleShee
 	{
 		nsCOMPtr<nsIDOMElement> documentElement;
 		document->GetDocumentElement(getter_AddRefs(documentElement));
-		rv = documentElement->AppendChild(styleElement, getter_AddRefs(notused));
+		if (documentElement)
+			rv = documentElement->AppendChild(styleElement, getter_AddRefs(notused));
 	}
 
 	BOOL b = TRUE;
-	nsCOMPtr<nsIDOMWindowCollection> frames;
-	dom->GetFrames(getter_AddRefs(frames));
-	if (frames)
+	int32_t nbframes = 0;
+	docShell->GetChildCount(&nbframes);
+	for (int32_t i = 0; i < nbframes; i++)
 	{
-		PRUint32 nbframes;
-		frames->GetLength(&nbframes);
-		if (nbframes>0)
-		{
-			nsCOMPtr<nsIDOMWindow> frame;
-			for (PRUint32 i = 0; i<nbframes; i++)
-			{
-				rv = frames->Item(i, getter_AddRefs(frame));
-				if (NS_FAILED(rv)) return FALSE;
-				b = b && _InjectCSS(frame, userStyleSheet);
-			}
-		}
+		nsCOMPtr<nsIDocShellTreeItem> child;
+		docShell->GetChildAt(i, getter_AddRefs(child));
+		nsCOMPtr<mozIDOMWindowProxy> frame = do_GetInterface(child);
+		if (!frame) continue;
+		b = b && _InjectCSS(frame, userStyleSheet);
 	}
 
 	return b && NS_SUCCEEDED(rv);
@@ -965,7 +969,7 @@ BOOL CBrowserWrapper::_InjectCSS(nsIDOMWindow* dom, const wchar_t* userStyleShee
 BOOL CBrowserWrapper::InjectCSS(const wchar_t* userStyleSheet)
 {
 	nsresult rv;
-	nsCOMPtr<nsIDOMWindow> dom;
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 
 	rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 	NS_ENSURE_SUCCESS(rv, FALSE);
@@ -978,7 +982,7 @@ BOOL CBrowserWrapper::InjectJS(const wchar_t* userScript, CString& result, bool 
 {	
 	nsresult rv;
 
-	nsCOMPtr<nsIDOMWindow> dom;
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 	if (!bTopWindow)
 	{
 		if (mLastMouseActionNode) {
@@ -998,37 +1002,39 @@ BOOL CBrowserWrapper::InjectJS(const wchar_t* userScript, CString& result, bool 
 	return ::InjectJS(dom, userScript, result);
 }
 
-BOOL CBrowserWrapper::_GetSelection(nsIDOMWindow* dom, nsAString &aSelText)
+BOOL CBrowserWrapper::_GetSelection(mozIDOMWindowProxy* dom, nsAString &aSelText)
 {
-	nsCOMPtr<nsISelection> sel;
-	dom->GetSelection(getter_AddRefs(sel));
+	if (!dom) return FALSE;
+
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(dom));
+	if (!piWin) return FALSE;
+
+	nsIDocShell* docShell = piWin->GetDocShell();
+	if (!docShell) return FALSE;
+
+	nsCOMPtr<nsISelection> sel = piWin->GetSelection();
 	if (sel) {
 		nsString selText;
-		nsresult rv = sel->ToString(selText);
-		NS_ENSURE_SUCCESS(rv, FALSE);
+		nsresult srv = sel->ToString(selText);
+		if (NS_SUCCEEDED(srv)) {
+			aSelText = selText;
 
-		aSelText = selText;
-
-		if (aSelText.Length()>0)
-			return TRUE;
+			if (aSelText.Length()>0)
+				return TRUE;
+		}
 	}
 
 	BOOL ret = FALSE;
 
-	nsCOMPtr<nsIDOMWindowCollection> frames;
-	dom->GetFrames(getter_AddRefs(frames));
-	NS_ENSURE_TRUE(frames, FALSE);
-
-	PRUint32 nbframes;
-	frames->GetLength(&nbframes);
-	if (nbframes>0)
+	int32_t nbframes = 0;
+	docShell->GetChildCount(&nbframes);
+	for (int32_t i = 0; i<nbframes; i++)
 	{
-		nsCOMPtr<nsIDOMWindow> frame;
-		for (PRUint32 i = 0; i<nbframes; i++)
-		{
-			frames->Item(i, getter_AddRefs(frame));
-			ret = ret || _GetSelection(frame, aSelText);
-		}
+		nsCOMPtr<nsIDocShellTreeItem> child;
+		docShell->GetChildAt(i, getter_AddRefs(child));
+		nsCOMPtr<mozIDOMWindowProxy> frame = do_GetInterface(child);
+		if (!frame) continue;
+		ret = ret || _GetSelection(frame, aSelText);
 	}
 	return ret;
 }
@@ -1089,7 +1095,7 @@ BOOL CBrowserWrapper::GetSelectionInsideForm(nsIDOMElement *element, nsString &a
 
 BOOL CBrowserWrapper::GetUSelection(nsString& aSelText)
 {
-	nsCOMPtr<nsIDOMWindow> dom(do_GetInterface(mWebBrowser));
+	nsCOMPtr<mozIDOMWindowProxy> dom(do_GetInterface(mWebBrowser));
 	NS_ENSURE_TRUE(dom, FALSE);
 
 	// Check selection inside the focused element if it's an 
@@ -1301,31 +1307,34 @@ bool CBrowserWrapper::CheckNode(nsIDOMElement* elem)
 
 BOOL CBrowserWrapper::Highlight(const PRUnichar* backcolor, const PRUnichar* word, BOOL matchCase)
 {
-	nsCOMPtr<nsIDOMWindow> dom;
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 	nsresult rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 	NS_ENSURE_SUCCESS(rv, FALSE);
 
 	return _Highlight(dom, backcolor, word, matchCase);
 }
 
-BOOL CBrowserWrapper::_Highlight(nsIDOMWindow* dom, const PRUnichar* backcolor, const PRUnichar* word, BOOL matchCase)
+BOOL CBrowserWrapper::_Highlight(mozIDOMWindowProxy* dom, const PRUnichar* backcolor, const PRUnichar* word, BOOL matchCase)
 {
-	nsCOMPtr<nsIDOMDocument> document;
-	nsresult rv = dom->GetDocument(getter_AddRefs(document));
-	NS_ENSURE_SUCCESS(rv, FALSE);
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(dom));
+	if (!piWin) return FALSE;
 
-	nsCOMPtr<nsIDOMWindowCollection> frames;
-	dom->GetFrames(getter_AddRefs(frames));
-	if (frames)
+	nsIDocShell* docShell = piWin->GetDocShell();
+	if (!docShell) return FALSE;
+
+	nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
+	NS_ENSURE_TRUE(document, FALSE);
+	nsresult rv = NS_OK;
+
+	int32_t nbframes = 0;
+	docShell->GetChildCount(&nbframes);
+	for (int32_t i = 0; i<nbframes; i++)
 	{
-		PRUint32 nbframes;
-		nsCOMPtr<nsIDOMWindow> frame;
-		frames->GetLength(&nbframes);
-		for (PRUint32 i = 0; i<nbframes; i++)
-		{
-			frames->Item(i, getter_AddRefs(frame));
-			_Highlight(frame, backcolor, word, matchCase);
-		}
+		nsCOMPtr<nsIDocShellTreeItem> child;
+		docShell->GetChildAt(i, getter_AddRefs(child));
+		nsCOMPtr<mozIDOMWindowProxy> frame = do_GetInterface(child);
+		if (!frame) continue;
+		_Highlight(frame, backcolor, word, matchCase);
 	}
 
 	nsCOMPtr<nsIFind> find = do_CreateInstance("@mozilla.org/embedcomp/rangefind;1", &rv);
@@ -1367,7 +1376,7 @@ BOOL CBrowserWrapper::_Highlight(nsIDOMWindow* dom, const PRUnichar* backcolor, 
 		while (1)
 		{
 			nsCOMPtr<nsIDOMRange> retRange;
-			rv = find->Find(word, searchRange, startPt, endPt, getter_AddRefs(retRange));
+			rv = find->Find(nsDependentString(word), searchRange, startPt, endPt, getter_AddRefs(retRange));
 			if (NS_FAILED(rv) || !retRange)	break;
 
 			nsCOMPtr<nsIDOMNode> startContainer;
@@ -1426,7 +1435,7 @@ BOOL CBrowserWrapper::_Highlight(nsIDOMWindow* dom, const PRUnichar* backcolor, 
 				retRange->GetEndContainer(getter_AddRefs(ec));
 				if (!ec) break;
 
-				PRInt32 startOffset, endOffset;
+				uint32_t startOffset, endOffset;
 				retRange->GetStartOffset(&startOffset);
 				retRange->GetEndOffset(&endOffset);
 
@@ -1448,7 +1457,7 @@ BOOL CBrowserWrapper::_Highlight(nsIDOMWindow* dom, const PRUnichar* backcolor, 
 	while (1)
 	{
 		nsCOMPtr<nsIDOMRange> retRange;
-		rv = find->Find(word, searchRange, startPt, endPt, getter_AddRefs(retRange));
+		rv = find->Find(nsDependentString(word), searchRange, startPt, endPt, getter_AddRefs(retRange));
 		if (NS_FAILED(rv) || !retRange)	break;
 
 		nsCOMPtr<nsIDOMNode> tNode;
@@ -1462,7 +1471,7 @@ BOOL CBrowserWrapper::_Highlight(nsIDOMWindow* dom, const PRUnichar* backcolor, 
 		nsCOMPtr<nsIDOMNode> ec;
 		retRange->GetEndContainer(getter_AddRefs(ec));
 
-		PRInt32 startOffset, endOffset;
+		uint32_t startOffset, endOffset;
 		retRange->GetStartOffset(&startOffset);
 		retRange->GetEndOffset(&endOffset);
 
@@ -1542,7 +1551,7 @@ already_AddRefed<nsISupports> CBrowserWrapper::GetPageDescriptor(BOOL focus)
 		docShell = GetDocShell();
 		if (!docShell) return NULL;
 	} else {
-		nsCOMPtr<nsIDOMWindow> domWindow;
+		nsCOMPtr<mozIDOMWindowProxy> domWindow;
 		mWebBrowserFocus->GetFocusedWindow(getter_AddRefs(domWindow));
 
 		if (!domWindow)
@@ -1550,7 +1559,7 @@ already_AddRefed<nsISupports> CBrowserWrapper::GetPageDescriptor(BOOL focus)
 
 		if (!domWindow)	return NULL;
 
-		nsCOMPtr<nsPIDOMWindow> privWin(do_QueryInterface(domWindow));
+		nsCOMPtr<nsPIDOMWindowOuter> privWin(do_QueryInterface(domWindow));
 		if (!domWindow)	return NULL;
 		docShell = privWin->GetDocShell();
 	}
@@ -1566,13 +1575,18 @@ already_AddRefed<nsISupports> CBrowserWrapper::GetPageDescriptor(BOOL focus)
 BOOL CBrowserWrapper::CanSave()
 {
 	nsCString contentType;
-	nsCOMPtr<nsIDOMDocument> document;
-	nsCOMPtr<nsIDOMWindow> dom;
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 
 	nsresult rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 	NS_ENSURE_TRUE(dom, FALSE);
 
-	rv = dom->GetDocument(getter_AddRefs(document));
+	nsCOMPtr<nsPIDOMWindowOuter> piWindow(do_QueryInterface(dom));
+	NS_ENSURE_TRUE(piWindow, FALSE);
+	nsIDocShell* docShell = piWindow->GetDocShell();
+	NS_ENSURE_TRUE(docShell, FALSE);
+
+	nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
+	NS_ENSURE_TRUE(document, FALSE);
 
 	nsString type;
 	rv = document->GetContentType(type);
@@ -1589,14 +1603,19 @@ BOOL CBrowserWrapper::CanSave()
 
 BOOL CBrowserWrapper::SaveDocument(BOOL frame, LPCTSTR filename)
 {
-	nsCOMPtr<nsIDOMWindow> dom;
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 	if (frame) mWebBrowserFocus->GetFocusedWindow(getter_AddRefs(dom));
 	if (!dom) mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 	NS_ENSURE_TRUE(dom, FALSE);
 
-	nsCOMPtr<nsIDOMDocument> document;
-	nsresult rv = dom->GetDocument(getter_AddRefs(document));
-	NS_ENSURE_SUCCESS(rv, FALSE);
+	nsCOMPtr<nsPIDOMWindowOuter> piWindow(do_QueryInterface(dom));
+	NS_ENSURE_TRUE(piWindow, FALSE);
+	nsIDocShell* docShell = piWindow->GetDocShell();
+	NS_ENSURE_TRUE(docShell, FALSE);
+
+	nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
+	NS_ENSURE_TRUE(document, FALSE);
+	nsresult rv = NS_OK;
 
 	nsCOMPtr<nsIURI> nsURI;
 	nsCOMPtr<nsISupports> cacheDescriptor;
@@ -1691,7 +1710,7 @@ BOOL CBrowserWrapper::_Save(nsIURI* aURI,
 		// No need to check the content type for an html document.
 		// The user may want to skip this step too.
 		rv = handler->Save(contentType.get());
-		delete handler;
+		handler->Release();
 	}
 	else
 	{
@@ -1738,19 +1757,23 @@ BOOL CBrowserWrapper::InputHasFocus(bool typeAhead)
 	}
 
 
-	nsCOMPtr<nsIDOMWindow> domWindow;
+	nsCOMPtr<mozIDOMWindowProxy> domWindow;
 	mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
-	nsCOMPtr<nsPIDOMWindow> piWindow = do_QueryInterface(domWindow);
+	nsCOMPtr<nsPIDOMWindowOuter> piWindow = do_QueryInterface(domWindow);
 	if (!piWindow) return FALSE;
 
 	nsCOMPtr<nsIFocusManager> fm = do_GetService("@mozilla.org/focus-manager;1");
 	if (!fm) return FALSE;
-	nsCOMPtr<nsIDOMWindow> focusedWindow;
+	nsCOMPtr<mozIDOMWindowProxy> focusedWindow;
 	fm->GetFocusedWindow(getter_AddRefs(focusedWindow));
 	if (!focusedWindow) return FALSE;
 
-	nsCOMPtr<nsIDOMDocument> domDoc;
-	focusedWindow->GetDocument(getter_AddRefs(domDoc));
+	nsCOMPtr<nsPIDOMWindowOuter> fpiWindow(do_QueryInterface(focusedWindow));
+	if (!fpiWindow) return FALSE;
+	nsIDocShell* fdocShell = fpiWindow->GetDocShell();
+	if (!fdocShell) return FALSE;
+
+	nsCOMPtr<nsIDOMDocument> domDoc = do_GetInterface(fdocShell);
 	nsCOMPtr<nsIDOMHTMLDocument> htmlDoc(do_QueryInterface(domDoc));
 	if (!htmlDoc) return FALSE;
 
@@ -1838,29 +1861,28 @@ CString CBrowserWrapper::GetFrameURL(nsIDOMNode* aNode)
 // currently. The observer is also passing the root and 
 // not the frame so it's useless.
 
-void CBrowserWrapper::CollapseSelToStartInFrame(nsIDOMWindow* dom)
+void CBrowserWrapper::CollapseSelToStartInFrame(mozIDOMWindowProxy* dom)
 {
-	NS_ENSURE_TRUE(dom, );
+	if (!dom) return;
 
-	nsCOMPtr<nsISelection> sel;
-	dom->GetSelection(getter_AddRefs(sel));
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(dom));
+	if (!piWin) return;
+
+	nsIDocShell* docShell = piWin->GetDocShell();
+	if (!docShell) return;
+
+	nsCOMPtr<nsISelection> sel = piWin->GetSelection();
 	if (sel) sel->CollapseToStart();
 
-	nsCOMPtr<nsIDOMWindowCollection> frames;
-	dom->GetFrames(getter_AddRefs(frames));
-	if (frames)
+	int32_t nbframes = 0;
+	docShell->GetChildCount(&nbframes);
+	for (int32_t i = 0; i<nbframes; i++)
 	{
-		PRUint32 nbframes;
-		frames->GetLength(&nbframes);
-		if (nbframes>0)
-		{
-			nsCOMPtr<nsIDOMWindow> frame;
-			for (PRUint32 i = 0; i<nbframes; i++)
-			{
-				frames->Item(i, getter_AddRefs(frame));
-				CollapseSelToStartInFrame(frame);
-			}
-		}
+		nsCOMPtr<nsIDocShellTreeItem> child;
+		docShell->GetChildAt(i, getter_AddRefs(child));
+		nsCOMPtr<mozIDOMWindowProxy> frame = do_GetInterface(child);
+		if (!frame) continue;
+		CollapseSelToStartInFrame(frame);
 	}
 }
 
@@ -1892,7 +1914,7 @@ BOOL CBrowserWrapper::Find(const wchar_t* searchString,
 	// Not setting the search parameter when no searchString so that
 	// if a typeahead search is active, it will be used.
 	if (searchString) {
-		finder->SetSearchString(searchString);
+		finder->SetSearchString(reinterpret_cast<const char16_t*>(searchString));
 		finder->SetWrapFind(wrapAround);
 		finder->SetMatchCase(matchCase);
 	}
@@ -1905,7 +1927,7 @@ BOOL CBrowserWrapper::Find(const wchar_t* searchString,
 	// current selection. But with autosearch it should
 	// start at the beginning. So I collapse the selection.
 	if (ahead) {
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
 		mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 		CollapseSelToStartInFrame(dom);
 	}
@@ -2001,9 +2023,9 @@ bool CBrowserWrapper::TypeAheadFind(nsIDOMKeyEvent* keyEvent)
 nsIDocShell* CBrowserWrapper::GetDocShell()
 {
 	if (!mWebBrowser) return NULL;
-	nsCOMPtr<nsIDOMWindow> domWindow;
+	nsCOMPtr<mozIDOMWindowProxy> domWindow;
 	mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
-	nsCOMPtr<nsPIDOMWindow> piWin(do_QueryInterface(domWindow));
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(domWindow));
 	if (!piWin) return NULL;
 	return piWin->GetDocShell();
 }
@@ -2023,7 +2045,7 @@ BOOL CBrowserWrapper::Find(const wchar_t* searchString, BOOL ahead)
 	// current selection. But with autosearch it should
 	// start at the beginning. So I collapse the selection.
 	if (ahead) {
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
 		mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 		CollapseSelToStartInFrame(dom);
 	}

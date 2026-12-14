@@ -28,6 +28,7 @@
 #include "nsIDOMWindow.h"
 #include "nsEmbedString.h"
 #include "kmIHelper.h"
+#include "nsIDOMElement.h"
 #include <nsIServiceManager.h>
 #include <nsServiceManagerUtils.h>
 #include "nsIAutoCompletePopup.h"
@@ -36,6 +37,7 @@
 #include "nsPIDOMWindow.h"
 #include "nsIContentViewer.h" 
 #include "nsIDocShell.h"
+#include "nsIInterfaceRequestorUtils.h"
 
 #include "kmeleon_plugin.h"
 extern kmeleonPlugin kPlugin;
@@ -92,14 +94,16 @@ class AutocompletePopup : public nsIAutoCompletePopup
 		
 		nsCOMPtr<nsIAutoCompleteController> controller;
 		mInput->GetController(getter_AddRefs(controller));		
-		if (controller) controller->HandleEnter(true, &b);
+		if (controller) controller->HandleEnter(true, nullptr, &b);
 	}
 
+protected:
 	~AutocompletePopup()
 	{
 		::DestroyWindow(hList);
 	}
 
+public:
 	static LRESULT CALLBACK PopupWndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
 		AutocompletePopup* popup = reinterpret_cast<AutocompletePopup*>(GetProp(hWnd, _T("popup")));
 		if (message == WM_LBUTTONDOWN) {
@@ -127,10 +131,12 @@ public:
 		popup = new AutocompletePopup(hParent);
 	}
 
+protected:
 	~CDomEventListener()
 	{		
 	}
 
+public:
 	bool Init(HWND hwnd)
 	{
 		
@@ -145,26 +151,27 @@ public:
 		rv = servMan->GetServiceByContractID("@mozilla.org/satchel/form-fill-controller;1",  NS_GET_IID(nsIFormFillController), getter_AddRefs(fc));
 		NS_ENSURE_SUCCESS(rv, false);		
 		
-		nsCOMPtr<nsIDOMWindow> domWin;
+		nsCOMPtr<mozIDOMWindowProxy> domWin;
 		mWebBrowser->GetContentDOMWindow (getter_AddRefs(domWin));
 		NS_ENSURE_TRUE(domWin, false);
-		
+
+		nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(domWin));
+		if (!piWin) return false;
+
 		// Prevent crash in embed component if the browser was closed
-		nsCOMPtr<nsIDOMDocument> doc;
-		domWin->GetDocument(getter_AddRefs(doc));
+		nsIDocument* doc = piWin->GetExtantDoc();
 		NS_ENSURE_TRUE(doc, false);
 
-		nsCOMPtr<nsIDOMEventTarget> target;	
-		domWin->GetWindowRoot (getter_AddRefs(target));
+		nsCOMPtr<nsIDOMEventTarget> target;
+		GetDOMEventTarget(mWebBrowser, getter_AddRefs(target));
 		NS_ENSURE_TRUE(target, false);
-		
-		nsCOMPtr<nsPIDOMWindow> piWin(do_QueryInterface(domWin));
-		if (!piWin) return NULL;
+
 		fc->AttachToBrowser(piWin->GetDocShell(), popup);
-		
+
 		nsCOMPtr<kmIHelper> klm;
 		rv = servMan->GetServiceByContractID("@kmeleon/helper;1",  NS_GET_IID(kmIHelper), getter_AddRefs(klm));
-		if (klm) klm->InitLogon(target, domWin);
+		nsCOMPtr<nsIDOMWindow> win = do_QueryInterface(domWin);
+		if (klm) klm->InitLogon(target, win);
 		
 		return TRUE;
 	
@@ -185,10 +192,10 @@ public:
 		if (!kPlugin.kFuncs->GetMozillaWebBrowser(hwnd, getter_AddRefs(mWebBrowser)))
 			return;
 
-		nsCOMPtr<nsIDOMWindow> domWin;
+		nsCOMPtr<mozIDOMWindowProxy> domWin;
 		mWebBrowser->GetContentDOMWindow (getter_AddRefs(domWin));
 		NS_ENSURE_TRUE (domWin, );
-		nsCOMPtr<nsPIDOMWindow> piWin(do_QueryInterface(domWin));
+		nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(domWin));
 
 		nsCOMPtr<nsIServiceManager> servMan; 
 		nsresult rv = NS_GetServiceManager(getter_AddRefs(servMan)); 
@@ -209,11 +216,22 @@ protected:
 	nsresult GetDOMEventTarget (nsIWebBrowser* aWebBrowser, nsIDOMEventTarget** aTarget)
 	{
 		NS_ENSURE_ARG(aWebBrowser);
-		nsCOMPtr<nsIDOMWindow> domWin;
-		aWebBrowser->GetContentDOMWindow (getter_AddRefs(domWin));
-		NS_ENSURE_TRUE (domWin, NS_ERROR_FAILURE);
-	
-		return domWin->GetWindowRoot (aTarget);
+
+		nsCOMPtr<nsIDocShell> docShell(do_GetInterface(aWebBrowser));
+		NS_ENSURE_TRUE(docShell, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsPIDOMWindowOuter> piWin(do_GetInterface(docShell));
+		NS_ENSURE_TRUE(piWin, NS_ERROR_FAILURE);
+
+		mozilla::dom::EventTarget* eventTarget = piWin->GetChromeEventHandler();
+		NS_ENSURE_TRUE(eventTarget, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsIDOMEventTarget> target = do_QueryInterface(eventTarget);
+		NS_ENSURE_TRUE(target, NS_ERROR_FAILURE);
+
+		*aTarget = target;
+		NS_ADDREF(*aTarget);
+		return NS_OK;
 	}
 
 	nsCOMPtr<nsIDOMEventTarget> mEventTarget;

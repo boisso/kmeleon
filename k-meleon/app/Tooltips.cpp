@@ -24,7 +24,6 @@
 #include "MfcEmbed.h"
 extern CMfcEmbedApp theApp;
 
-
 BEGIN_MESSAGE_MAP(CKmToolTip, CWnd)
 	//{{AFX_MSG_MAP(CKmToolTip)
 	ON_WM_PAINT()
@@ -34,7 +33,6 @@ END_MESSAGE_MAP()
 
 CKmToolTip::CKmToolTip() {
    m_pszWndClass = AfxRegisterWndClass(CS_SAVEBITS | CS_HREDRAW | CS_VREDRAW);
-   pszText = NULL;
    
    NONCLIENTMETRICS ncm = {0};
    ncm.cbSize = sizeof(ncm);
@@ -51,19 +49,16 @@ CKmToolTip::~CKmToolTip() {
    DestroyWindow();
    UnregisterClass(m_pszWndClass, theApp.m_hInstance);
    DeleteObject(m_pFont);
-   delete pszText;
 }
 
 void CKmToolTip::Hide() {
    ShowWindow(SW_HIDE);
-   delete pszText;
-   pszText = NULL;
+   m_text.Empty();
 }
 
 void CKmToolTip::Show(const TCHAR *text, int x, int y) {
    
-   delete pszText;
-   pszText = _tcsdup(text);
+   m_text = text;
    
    // measure the size of the text
    CDC *DC = GetWindowDC();
@@ -117,8 +112,7 @@ void CKmToolTip::OnPaint() {
    
    ClientRect.left += 3;
    
-   DC.DrawText(pszText, -1, ClientRect, DT_WORDBREAK | DT_NOPREFIX);
+   DC.DrawText(m_text, -1, ClientRect, DT_WORDBREAK | DT_NOPREFIX);
    
    DC.RestoreDC(nSavedDC);
 }
-

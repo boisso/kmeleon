@@ -31,6 +31,7 @@
  
 
 #include "stdafx.h"
+#include "MozUtils.h"
 
 #include "BrowserImpl.h"
 #include "IBrowserFrameGlue.h"
@@ -115,11 +116,14 @@ NS_IMETHODIMP CBrowserImpl::OnStateChange(nsIWebProgress *progress,
 			mChromeLoaded = PR_TRUE;
 
 			if (mChromeFlags & nsIWebBrowserChrome::CHROME_OPENAS_DIALOG) {
-				nsCOMPtr<nsIDOMWindow> domWindow;
+				nsCOMPtr<mozIDOMWindowProxy> domWindow;
 				mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
 				NS_ENSURE_TRUE(domWindow, NS_OK);
 
-				domWindow->SizeToContent();			  
+				// sizeToContent() is no longer exposed in C++ on UXP; drive it
+				// through the window's own JS.
+				CString result;
+				::InjectJS(domWindow, L"try{sizeToContent()}catch(e){}", result);
 			}
 
 			// It must be repositionned somewhat after the resize. Centering it
@@ -147,9 +151,9 @@ NS_IMETHODIMP CBrowserImpl::OnLocationChange(nsIWebProgress* aWebProgress,
 
   PRBool isSubFrameLoad = PR_FALSE; // Is this a subframe load
   if (aWebProgress) {
-    nsCOMPtr<nsIDOMWindow>  domWindow;
-    nsCOMPtr<nsIDOMWindow>  topDomWindow;
-    nsCOMPtr<nsPIDOMWindow>  pdomWindow;
+    nsCOMPtr<mozIDOMWindowProxy>  domWindow;
+    nsCOMPtr<nsPIDOMWindowOuter>  topDomWindow;
+    nsCOMPtr<nsPIDOMWindowOuter>  pdomWindow;
     aWebProgress->GetDOMWindow(getter_AddRefs(domWindow));
     if (domWindow) { // Get root domWindow
       pdomWindow = do_QueryInterface(domWindow);

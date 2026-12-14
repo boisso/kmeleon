@@ -65,7 +65,9 @@ class CBrowserImpl : public nsIInterfaceRequestor,
 {
 public:
    CBrowserImpl();
+protected:
    ~CBrowserImpl();
+public:
    NS_METHOD Init(PBROWSERGLUE pBrowserFrameGlue,
                   nsIWebBrowser* aWebBrowser);
 

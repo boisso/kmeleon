@@ -40,10 +40,12 @@ class CNSSDialogs:public nsICertificateDialogs
 {
 public:
 	CNSSDialogs();
-	virtual ~CNSSDialogs();
 
 	NS_DECL_ISUPPORTS
 	NS_DECL_NSICERTIFICATEDIALOGS
+
+protected:
+	virtual ~CNSSDialogs();
 };
 
 class CConfirmCertExpiredDialog : public CDialog
@@ -143,7 +145,7 @@ protected:
 	DECLARE_MESSAGE_MAP()
 };
 
-// Boû‘e de dialogue CDownloadCertDialog
+// Boï¿½ï¿½e de dialogue CDownloadCertDialog
 
 class CDownloadCertDialog : public CDialog
 {
@@ -234,7 +236,7 @@ protected:
 	DECLARE_MESSAGE_MAP()
 };
 
-// Boû‘e de dialogue CViewCertDetailsPage
+// Boï¿½ï¿½e de dialogue CViewCertDetailsPage
 
 class CViewCertDetailsPage : public CPropertyPage
 {

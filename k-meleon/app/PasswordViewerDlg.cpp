@@ -22,10 +22,11 @@
 #include ".\passwordviewerdlg.h"
 #include "nsILoginManager.h"
 #include "nsILoginInfo.h"
+#include "nsISimpleEnumerator.h"
 
 
 
-// Boû‘e de dialogue CPasswordViewerDlg
+// Boï¿½ï¿½e de dialogue CPasswordViewerDlg
 
 //IMPLEMENT_DYNAMIC(CPasswordViewerDlg, CDialog)
 CPasswordViewerDlg::CPasswordViewerDlg(CWnd* pParent /*=NULL*/)
@@ -113,7 +114,7 @@ void CPasswordViewerDlg::FillHosts(PRUnichar** logins, uint32_t count)
 		int index = m_cPasswordsList.InsertItem(&lvItem);
 
 		if (index==-1) continue;
-		m_cPasswordsList.SetItemText(index, 0, host);
+		m_cPasswordsList.SetItemText(index, 0, W2CT(host));
 	}
 	m_cPasswordsList.SortItems(SortHostsList, (LPARAM) &m_PasswordsList);
 }
@@ -161,7 +162,7 @@ int CALLBACK CPasswordViewerDlg::SortHostsList(LPARAM lParam1, LPARAM lParam2, L
 
 	PRUnichar* host1 = pHostList->GetAt((POSITION)lParam1);
 	PRUnichar* host2 = pHostList->GetAt((POSITION)lParam2);
-	return wcscmp(host1, host2);
+	return wcscmp(reinterpret_cast<const wchar_t*>(host1), reinterpret_cast<const wchar_t*>(host2));
 }
 
 int CALLBACK CPasswordViewerDlg::SortPasswordsList(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort)

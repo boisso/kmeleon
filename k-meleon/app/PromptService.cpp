@@ -43,7 +43,7 @@
 #include "nsILoginInfo.h"
 #include "nsIStringBundle.h"
 
-extern CWnd* CWndForDOMWindow(nsIDOMWindow *aWindow);
+extern CWnd* CWndForDOMWindow(mozIDOMWindowProxy *aWindow);
 
 //*****************************************************************************
 // CPromptService
@@ -62,7 +62,7 @@ CPromptService::CPromptService()
 CPromptService::~CPromptService() {
 }
 
-NS_IMETHODIMP CPromptService::GetPrompt(nsIDOMWindow *aParent, const nsIID & iid, void **result)
+NS_IMETHODIMP CPromptService::GetPrompt(mozIDOMWindowProxy *aParent, const nsIID & iid, void **result)
 {
 	mDomWindow = aParent;
 	return QueryInterface(iid, result);
@@ -79,10 +79,10 @@ NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(const PRUnichar * dialog
 {
 	nsString realm, url;
 	url.Assign(passwordRealm);
-	const wchar_t *start = wcsrchr(passwordRealm, '('), *stop;
-	if (start && (stop = wcsrchr(start, ')')) && stop>start) {
-			realm.Append(start+1, stop-start-1);
-			url.Assign(passwordRealm, start-passwordRealm);
+	const wchar_t *start = wcsrchr(reinterpret_cast<const wchar_t*>(passwordRealm), L'('), *stop;
+	if (start && (stop = wcsrchr(start, L')')) && stop>start) {
+			realm.Append(reinterpret_cast<const char16_t*>(start+1), (uint32_t)(stop-start-1));
+			url.Assign(passwordRealm, (uint32_t)(start-reinterpret_cast<const wchar_t*>(passwordRealm)));
 	}
 	realm.get();
 	url.get();
@@ -139,7 +139,7 @@ NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(const PRUnichar * dialog
 				nsCOMPtr<nsIStringBundle> bundle;
 				bundleService->CreateBundle("chrome://passwordmgr/locale/passwordmgr.properties", getter_AddRefs(bundle));
 				if (bundle) {
-					bundle->GetStringFromName(L"rememberPassword", getter_Copies(checkMsg));
+					bundle->GetStringFromName(u"rememberPassword", getter_Copies(checkMsg));
 				}
 			}			
 		}
@@ -154,7 +154,7 @@ NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(const PRUnichar * dialog
 		if (selectedLogin) {
 			selectedLogin->GetUsername(username);
 			selectedLogin->GetPassword(password);			
-			if (wcscmp(username.get(), *user) == 0 && wcscmp(password.get(), *pwd) == 0) {
+			if (username.Compare(*user) == 0 && password.Compare(*pwd) == 0) {
 			} else {
 				selectedLogin->Clone(getter_AddRefs(newLogin));
 				loginManager->RemoveLogin(selectedLogin);
@@ -170,7 +170,7 @@ NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(const PRUnichar * dialog
 		if (newLogin) {
 			newLogin->SetPassword(nsDependentString(*pwd));
 			newLogin->SetUsername(nsDependentString(*user));		
-			loginManager->AddLogin(newLogin);
+			loginManager->AddLogin(newLogin, nullptr);
 		}
 	}
 
@@ -238,7 +238,7 @@ NS_IMETHODIMP CPromptService::Select(const PRUnichar * dialogTitle, const PRUnic
 }
 
 
-NS_IMETHODIMP CPromptService::Alert(nsIDOMWindow *parent, const PRUnichar *dialogTitle,
+NS_IMETHODIMP CPromptService::Alert(mozIDOMWindowProxy *parent, const PRUnichar *dialogTitle,
                                     const PRUnichar *text)
 {
   USES_CONVERSION;
@@ -251,7 +251,7 @@ NS_IMETHODIMP CPromptService::Alert(nsIDOMWindow *parent, const PRUnichar *dialo
   return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::AlertCheck(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::AlertCheck(mozIDOMWindowProxy *parent,
                                          const PRUnichar *dialogTitle,
                                          const PRUnichar *text,
                                          const PRUnichar *checkboxMsg,
@@ -282,7 +282,7 @@ NS_IMETHODIMP CPromptService::AlertCheck(nsIDOMWindow *parent,
   return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::Confirm(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::Confirm(mozIDOMWindowProxy *parent,
                                       const PRUnichar *dialogTitle,
                                       const PRUnichar *text,
                                       bool *_retval)
@@ -303,7 +303,7 @@ NS_IMETHODIMP CPromptService::Confirm(nsIDOMWindow *parent,
   return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::ConfirmCheck(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::ConfirmCheck(mozIDOMWindowProxy *parent,
                                            const PRUnichar *dialogTitle,
                                            const PRUnichar *text,
                                            const PRUnichar *checkboxMsg,
@@ -337,7 +337,7 @@ NS_IMETHODIMP CPromptService::ConfirmCheck(nsIDOMWindow *parent,
     return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::Prompt(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::Prompt(mozIDOMWindowProxy *parent,
                                      const PRUnichar *dialogTitle,
                                      const PRUnichar *text,
                                      PRUnichar **value,
@@ -369,7 +369,7 @@ NS_IMETHODIMP CPromptService::Prompt(nsIDOMWindow *parent,
 
   if (dlg.DoModal() == IDOK) {
  	if (value) {
-      if (*value) nsMemory::Free(*value);
+      if (*value) free(*value);
       nsString nsPromptEditValue;
       nsPromptEditValue.Assign(T2CW(csValue));
       *value = NS_StringCloneData(nsPromptEditValue);
@@ -383,7 +383,7 @@ NS_IMETHODIMP CPromptService::Prompt(nsIDOMWindow *parent,
   return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(mozIDOMWindowProxy *parent,
                                                         const PRUnichar *dialogTitle,
                                                         const PRUnichar *text,
                                                         PRUnichar **username,
@@ -421,10 +421,10 @@ NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(nsIDOMWindow *parent,
   }
 
   if (dlg.DoModal() == IDOK) {
-	  if(*username) nsMemory::Free(*username);
+	  if(*username) free(*username);
 	  *username = NS_StringCloneData(nsString(T2CW(csUsername)));
 
-	  if (*password) nsMemory::Free(*password);
+	  if (*password) free(*password);
 	  *password = NS_StringCloneData(nsString(T2CW(csPassword)));
 
      if (checkValue)
@@ -438,7 +438,7 @@ NS_IMETHODIMP CPromptService::PromptUsernameAndPassword(nsIDOMWindow *parent,
   return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::PromptPassword(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::PromptPassword(mozIDOMWindowProxy *parent,
                                              const PRUnichar *dialogTitle,
                                              const PRUnichar *text,
                                              PRUnichar **password,
@@ -470,7 +470,7 @@ NS_IMETHODIMP CPromptService::PromptPassword(nsIDOMWindow *parent,
   }
 
   if (dlg.DoModal() == IDOK) {
-     if (*password) nsMemory::Free(*password);
+     if (*password) free(*password);
 	  *password = NS_StringCloneData(nsString(T2CW(csValue)));
      *_retval = PR_TRUE;
   }
@@ -480,7 +480,7 @@ NS_IMETHODIMP CPromptService::PromptPassword(nsIDOMWindow *parent,
   return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::Select(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::Select(mozIDOMWindowProxy *parent,
                                      const PRUnichar *dialogTitle,
                                      const PRUnichar *text, PRUint32 count,
                                      const PRUnichar **selectList,
@@ -500,7 +500,7 @@ NS_IMETHODIMP CPromptService::Select(nsIDOMWindow *parent,
 	return NS_OK;
 }
 
-NS_IMETHODIMP CPromptService::ConfirmEx(nsIDOMWindow *parent,
+NS_IMETHODIMP CPromptService::ConfirmEx(mozIDOMWindowProxy *parent,
                                         const PRUnichar *dialogTitle,
                                         const PRUnichar *text,
                                         PRUint32 buttonFlags,
@@ -670,6 +670,8 @@ CPromptService::ShowNonBlockingAlert(nsIDOMWindow *aParent,
 #include "nsPIDOMWindow.h"
 #include "nsIDocShell.h"
 #include "nsIScriptContext.h"
+#include "mozIDOMWindow.h"
+#include "mozilla/dom/ScriptSettings.h"
 
 NS_IMETHODIMP CPromptService::Prompt(nsIContentPermissionRequest *request)
 {
@@ -708,24 +710,17 @@ NS_IMETHODIMP CPromptService::Prompt(nsIContentPermissionRequest *request)
 
 	if (NS_FAILED(rv) || result == nsIPermissionManager::ALLOW_ACTION) {
 
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindow> dom;
 		request->GetWindow(getter_AddRefs(dom));
 		NS_ENSURE_TRUE(dom, NS_ERROR_FAILURE);
 
-		nsCOMPtr<nsPIDOMWindow> piWin(do_QueryInterface(dom));
-		if (!piWin) return NS_ERROR_FAILURE;
-		nsIDocShell* docShell = piWin->GetDocShell();
-		if (!docShell) return NS_ERROR_FAILURE;
+		nsCOMPtr<nsPIDOMWindowInner> innerWin(do_QueryInterface(dom));
+		if (!innerWin) return NS_ERROR_FAILURE;
 
-		nsCOMPtr<nsIScriptGlobalObject> global = docShell->GetScriptGlobalObject();
-		NS_ENSURE_TRUE(global, NS_ERROR_FAILURE);
+		mozilla::dom::AutoJSAPI jsapi;
+		if (!jsapi.Init(innerWin)) return NS_ERROR_FAILURE;
 
-		nsPIDOMWindow *innerWin = piWin->GetCurrentInnerWindow();
-		nsCOMPtr<nsIScriptGlobalObject> innerGlobal = do_QueryInterface(innerWin);
-		nsCOMPtr<nsIScriptContext> scriptContext = global->GetContext();
-		NS_ENSURE_TRUE(scriptContext, NS_ERROR_FAILURE);
-
-		JSContext* cx = scriptContext->GetNativeContext();
+		JSContext* cx = jsapi.cx();
 		JS::Rooted<JS::Value> v(cx, JS::UndefinedValue());
 		request->Allow(v);
 		return NS_OK;

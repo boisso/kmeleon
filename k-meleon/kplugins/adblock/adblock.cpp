@@ -36,6 +36,7 @@
 #include "nsEmbedString.h"
 #include "nsPIDOMWindow.h"
 #include "nsIDOMWindow.h"
+#include "nsIDocument.h"
 #include "nsIDOMDocument.h"
 #include "nsIDOMLocation.h" 
 #include "nsIEffectiveTLDService.h" 
@@ -48,6 +49,8 @@
 #include "nsIInterfaceRequestor.h"
 #include "nsILoadContext.h"
 #include "nsILoadGroup.h"
+#include "nsIDocShell.h"
+#include "nsIWebNavigation.h"
 #include "nsIHttpChannel.h"
 #include "nsIRunnable.h"
 #include "prthread.h"
@@ -288,7 +291,7 @@ public:
 	{
 		const char* searchList[] = {"\\*+", "\\^\\|$", "\\W", "\\\\\\*", "\\\\\\^", "^\\\\\\|\\\\\\|", "^\\\\\\|", "\\\\\\|$", "^(\\.\\*)", "(\\.\\*)$" };
 		const char* replaceList[] = {"*", "^", "\\$&", ".*", "(?:[\\x00-\\x24\\x26-\\x2C\\x2F\\x3A-\\x40\\x5B-\\x5E\\x60\\x7B-\\x7F]|$)", "^[\\w\\-]+:\\/+(?!\\/)(?:[^\\/]+\\.)?", "^", "$", "", "" };
-		const unsigned optionList[] = {std::tr1::regex_constants::match_any};
+		const unsigned optionList[] = {std::regex_constants::match_any};
 
 		if (!MatchDomain(docDomain) ||
 			thirdParty && this->thirdParty == 0 ||
@@ -301,7 +304,7 @@ public:
 				regex e (searchList[i]);
 				regexpSrc = regex_replace(regexpSrc, e, string(replaceList[i]));	
 			}
-			regexp.assign(regexpSrc, matchCase ? std::tr1::regex_constants::ECMAScript : std::tr1::regex_constants::icase);
+			regexp.assign(regexpSrc, matchCase ? std::regex_constants::ECMAScript : std::regex_constants::icase);
 			parsed = true;
 		}
 		
@@ -457,7 +460,7 @@ public:
 
 	Filter* match(const string& location, unsigned type, const string& domain, bool thirdParty)
 	{
-		string key = location + " " + domain + " " + to_string((_ULonglong)type) + " " + (thirdParty ? "1" : "0");
+		string key = location + " " + domain + " " + to_string((unsigned long long)type) + " " + (thirdParty ? "1" : "0");
 		auto hit = cacheHit.find(key);
 		if (hit != cacheHit.end()) hit->second++; else cacheHit[key] = 1;
 		auto it = cache.find(key);
@@ -517,16 +520,18 @@ regex AdRules::keyRegex("[^a-z0-9%*][a-z0-9%]{3,}(?=[^a-z0-9%*])");
 
 class DeferClose: public nsIRunnable 
 {
-	nsCOMPtr<nsIDOMWindow> mDom;
+	nsCOMPtr<nsPIDOMWindowOuter> mDom;
 public:
 	NS_DECL_ISUPPORTS 
 	
-	DeferClose(nsIDOMWindow* dom) {
-		mDom = dom;
+	DeferClose(mozIDOMWindowProxy* dom) {
+		mDom = do_QueryInterface(dom);
 	};
 
+protected:
 	~DeferClose() {
 	}
+public:
 
 	NS_IMETHODIMP Run() {
 		mDom->Close();
@@ -554,15 +559,24 @@ bool Policy::IsInWhiteList(nsIURI* aUri)
 	return false;
 }
 
-bool Policy::Process(nsIDOMWindow* wnd, nsIDOMNode* node, nsIURI* aContentLocation, unsigned int contentType)
+static already_AddRefed<nsIURI> GetWindowURI(mozIDOMWindowProxy* wnd)
+{
+	nsCOMPtr<nsPIDOMWindowOuter> outer = do_QueryInterface(wnd);
+	if (!outer)
+		return nullptr;
+	nsCOMPtr<nsIWebNavigation> webNav = do_QueryInterface(outer->GetDocShell());
+	nsCOMPtr<nsIURI> uri;
+	if (webNav)
+		webNav->GetCurrentURI(getter_AddRefs(uri));
+	return uri.forget();
+}
+
+bool Policy::Process(mozIDOMWindowProxy* wnd, nsIDOMNode* node, nsIURI* aContentLocation, unsigned int contentType)
 {
 	nsCString domain;
-	nsCOMPtr<nsIDOMLocation> location;
-	wnd->GetLocation(getter_AddRefs(location));	
-	if (location) {
-		nsString _domain;
-		location->GetHost(_domain);	
-		NS_UTF16ToCString(_domain, NS_CSTRING_ENCODING_UTF8, domain);
+	nsCOMPtr<nsIURI> wndUri = GetWindowURI(wnd);
+	if (wndUri) {
+		wndUri->GetHost(domain);
 	}
 
 	bool thirdParty = false;
@@ -621,7 +635,7 @@ NS_IMETHODIMP Policy::ShouldLoad(nsContentPolicyType aContentType, nsIURI *aCont
 		if (!owner)  owner = doc;
 	}		
 
-	nsCOMPtr<nsIDOMWindow> wnd;
+	nsCOMPtr<mozIDOMWindowProxy> wnd;
 	owner->GetDefaultView(getter_AddRefs(wnd));
 	if (!wnd) return NS_OK;	
 	
@@ -630,12 +644,9 @@ NS_IMETHODIMP Policy::ShouldLoad(nsContentPolicyType aContentType, nsIURI *aCont
 	return NS_OK;
 
 	nsCString domain;
-	nsCOMPtr<nsIDOMLocation> location;
-	wnd->GetLocation(getter_AddRefs(location));	
-	if (location) {
-		nsString _domain;
-		location->GetHost(_domain);	
-		NS_UTF16ToCString(_domain, NS_CSTRING_ENCODING_UTF8, domain);
+	nsCOMPtr<nsIURI> wndUri = GetWindowURI(wnd);
+	if (wndUri) {
+		wndUri->GetHost(domain);
 	}
 
 	bool thirdParty = false;
@@ -678,21 +689,20 @@ NS_IMETHODIMP Policy::ShouldProcess(nsContentPolicyType aContentType, nsIURI *aC
 NS_IMETHODIMP Policy::Observe(nsISupports *aSubject, const char * aTopic, const PRUnichar * aData)
 {
 	static bool popup = false;
-	static vector<nsIDOMWindow*> domPopup;
+	static vector<mozIDOMWindowProxy*> domPopup;
 	if (strcmp(aTopic, "content-document-global-created") == 0)
 	{
-		nsCOMPtr<nsPIDOMWindow> dom = do_QueryInterface(aSubject);
+		nsCOMPtr<nsPIDOMWindowOuter> dom = do_QueryInterface(aSubject);
 		if (!dom) return NS_OK;
 
-		nsCOMPtr<nsPIDOMWindow> opener = dom->GetOpener();
+		nsCOMPtr<nsPIDOMWindowOuter> opener = dom->GetOpener();
 		if (!opener) return NS_OK;
 
-		nsCOMPtr<nsIDOMLocation> location;
-		dom->GetLocation(getter_AddRefs(location));
-		if (!location) return NS_OK;
+		nsCOMPtr<nsIWebNavigation> webNav = do_QueryInterface(dom->GetDocShell());
+		nsCOMPtr<nsIURI> uri;
+		if (webNav) webNav->GetCurrentURI(getter_AddRefs(uri));
+		if (!uri) return NS_OK;
 
-		nsString href;
-		location->GetHref(href);
 		/*if (href.Length() && href.Compare(L"about:blank") != 0) {
 			nsCOMPtr<nsIDOMDocument> document;
 			opener->GetDocument(getter_AddRefs(document));
@@ -715,7 +725,7 @@ NS_IMETHODIMP Policy::Observe(nsISupports *aSubject, const char * aTopic, const 
 			nsCOMPtr<nsIHttpChannel> channel = do_QueryInterface(aSubject);
 			if (!channel) return NS_OK;
 
-			nsCOMPtr<nsIDOMWindow> dom;
+			nsCOMPtr<mozIDOMWindowProxy> dom;
 			nsCOMPtr<nsIInterfaceRequestor> callbacks;
 			channel->GetNotificationCallbacks(getter_AddRefs(callbacks));
 			if (callbacks) {
@@ -750,12 +760,12 @@ NS_IMETHODIMP Policy::Observe(nsISupports *aSubject, const char * aTopic, const 
 			nsCOMPtr<nsIURI> uri;
 			channel->GetURI(getter_AddRefs(uri));
 
-			nsCOMPtr<nsPIDOMWindow> pdom = do_QueryInterface(dom);
-			nsCOMPtr<nsPIDOMWindow> opener = pdom->GetOpener();
+			nsCOMPtr<nsPIDOMWindowOuter> pdom = do_QueryInterface(dom);
+			if (!pdom) return NS_OK;
+			nsCOMPtr<nsPIDOMWindowOuter> opener = pdom->GetOpener();
 			if (!opener) return NS_OK;
 
-			nsCOMPtr<nsIDOMDocument> document;
-			opener->GetDocument(getter_AddRefs(document));
+			nsCOMPtr<nsIDOMNode> document = do_QueryInterface(opener->GetExtantDoc());
 
 			if (Process(opener, document, uri, 0x10000000)) {
 				nsCOMPtr<nsIThreadManager> tm = do_GetService("@mozilla.org/thread-manager;1");
@@ -1098,7 +1108,7 @@ bool InitSubs()
 	}
 	else
 		s->Parse();
-    delete s;
+    s->Release();
     return true;
 }
 
@@ -1180,12 +1190,12 @@ void Create(HWND hwnd)
 	kPlugin.kFuncs->GetMozillaWebBrowser(hwnd, getter_AddRefs(browser));
 	if (!browser) return;
 
-	nsCOMPtr<nsIDOMWindow> dom;
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 	browser->GetContentDOMWindow(getter_AddRefs(dom));
 	if (!dom) return;
 	
-	nsCOMPtr<nsPIDOMWindow> pdom = do_QueryInterface(dom);
-	nsCOMPtr<nsIDOMWindow> opener = pdom->GetOpener();
+	nsCOMPtr<nsPIDOMWindowOuter> pdom = do_QueryInterface(dom);
+	nsCOMPtr<nsPIDOMWindowOuter> opener = pdom->GetOpener();
 
 	//kmeleonDocInfo *info = kPlugin.kFuncs->GetDocInfo(hwnd);
 	//rules.match(info->url

@@ -35,6 +35,7 @@
 extern Locale* gLoc;
 
 #include "Utils.h"
+#include <string>
 #include <sys/stat.h>
 #include <errno.h>
 #include <wininet.h>
@@ -428,7 +429,10 @@ int addLink(char *url, char *title, char *iconurl)
 
 void OpenURL(TCHAR *aUrl)
 {
-    char szOpenURLcmd[80];
+    std::string szOpenURLcmdBuf;
+    int szOpenURLcmdLen = (int)kPlugin.kFuncs->GetPreference(PREF_STRING, PREFERENCE_FAVORITES_OPENURL, NULL, (char*)"");
+    szOpenURLcmdBuf.resize(szOpenURLcmdLen + 1);
+    char *szOpenURLcmd = &szOpenURLcmdBuf[0];
 
 	CT_to_UTF8 url(aUrl);
     

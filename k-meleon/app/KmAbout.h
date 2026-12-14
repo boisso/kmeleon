@@ -32,6 +32,8 @@ public:
 	NS_DECL_NSIABOUTMODULE
 
 	KmAbout() {}
+
+protected:
 	virtual ~KmAbout() {}
 };
 

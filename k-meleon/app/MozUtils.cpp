@@ -20,7 +20,8 @@
 
 #include "nsIDOMDocument.h"
 #include "nsIDOMLocation.h"
-#include "nsPIDOMWindow.h" 
+#include "nsPIDOMWindow.h"
+#include "nsIDOMWindowUtils.h"
 #include "nsIImageLoadingContent.h"
 
 #include "nsIConsoleService.h"
@@ -98,40 +99,40 @@ nsresult NewURI(nsIURI **result, const nsAString &spec)
 nsresult GetDOMEventTarget (nsIWebBrowser* aWebBrowser, nsIDOMEventTarget** aTarget)
 {
 	NS_ENSURE_ARG(aWebBrowser);
-	nsCOMPtr<nsIDOMWindow> domWin;
-	aWebBrowser->GetContentDOMWindow (getter_AddRefs(domWin));
-	NS_ENSURE_TRUE (domWin, NS_ERROR_FAILURE);
 
-	return domWin->GetWindowRoot (aTarget);
+	nsCOMPtr<nsIDocShell> docShell(do_GetInterface(aWebBrowser));
+	NS_ENSURE_TRUE(docShell, NS_ERROR_FAILURE);
 
-	nsCOMPtr<nsPIDOMWindow> piWin(do_QueryInterface(domWin));
-	if (!piWin) return NS_ERROR_FAILURE;
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_GetInterface(docShell));
+	NS_ENSURE_TRUE(piWin, NS_ERROR_FAILURE);
 
 	mozilla::dom::EventTarget* eventTarget = piWin->GetChromeEventHandler();
 	NS_ENSURE_TRUE(eventTarget, NS_ERROR_FAILURE);
+
 	nsCOMPtr<nsIDOMEventTarget> target = do_QueryInterface(eventTarget);
 	NS_ENSURE_TRUE(target, NS_ERROR_FAILURE);
+
 	*aTarget = target;
 	NS_ADDREF(*aTarget);
 	return NS_OK;
 }
 
-CWnd* CWndForDOMWindow(nsIDOMWindow *aWindow)
+CWnd* CWndForDOMWindow(mozIDOMWindowProxy *aWindow)
 {
 	nsCOMPtr<nsIWindowWatcher> mWWatch(do_GetService(NS_WINDOWWATCHER_CONTRACTID));
 	NS_ENSURE_TRUE(mWWatch, NULL);
 
-	nsCOMPtr<nsIWebBrowserChrome> chrome;
-	CWnd *val = 0;
-
-	if (!aWindow) {
+	nsCOMPtr<mozIDOMWindowProxy> win;
+	if (aWindow) {
+		win = aWindow;
+	} else {
 		// it will be a dependent window. try to find a foster parent.
-		nsCOMPtr<nsIDOMWindow> fosterParent;
-		mWWatch->GetActiveWindow(getter_AddRefs(fosterParent));
-		aWindow = fosterParent;
+		mWWatch->GetActiveWindow(getter_AddRefs(win));
 	}
+	NS_ENSURE_TRUE(win, NULL);
 
-	mWWatch->GetChromeForWindow(aWindow, getter_AddRefs(chrome));
+	nsCOMPtr<nsIWebBrowserChrome> chrome;
+	mWWatch->GetChromeForWindow(win, getter_AddRefs(chrome));
 	NS_ENSURE_TRUE(chrome, NULL);
 
 	nsCOMPtr<nsIEmbeddingSiteWindow> site(do_QueryInterface(chrome));
@@ -156,12 +157,17 @@ CString GetUriForDocument(nsIDOMDocument *document)
 	return NSStringToCString(url);
 }
 
-CString GetUriForDOMWindow(nsIDOMWindow *aWindow)
+CString GetUriForDOMWindow(mozIDOMWindowProxy *aWindow)
 {
 	NS_ENSURE_TRUE(aWindow, _T(""));
 
-	nsCOMPtr<nsIDOMDocument> document;
-	nsresult rv = aWindow->GetDocument(getter_AddRefs(document));
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(aWindow));
+	NS_ENSURE_TRUE(piWin, _T(""));
+
+	nsIDocShell* docShell = piWin->GetDocShell();
+	NS_ENSURE_TRUE(docShell, _T(""));
+
+	nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
 	NS_ENSURE_TRUE(document, _T(""));
 
 	return GetUriForDocument(document);
@@ -353,50 +359,39 @@ nsresult GetCSSBackground(nsIDOMNode *node, nsString& aUrl)
 	node->GetOwnerDocument(getter_AddRefs(document));
 	NS_ENSURE_TRUE(document, NS_ERROR_FAILURE);
 
-	nsCOMPtr<nsIDOMWindow> domWin;
+	nsCOMPtr<mozIDOMWindowProxy> domWin;
 	document->GetDefaultView(getter_AddRefs(domWin));
 	NS_ENSURE_TRUE(domWin, NS_ERROR_FAILURE);
 
 	nsCOMPtr<nsIDOMElement> domElement = do_QueryInterface(node);
 	NS_ENSURE_TRUE(domElement, NS_ERROR_FAILURE);
 
-	nsCOMPtr<nsIDOMCSSStyleDeclaration> computedStyle;
-	rv = domWin->GetComputedStyle(domElement, nsString(), getter_AddRefs(computedStyle));
-	NS_ENSURE_SUCCESS(rv, rv);
+	// Ask the window's nsIDOMWindowUtils for the computed background-image;
+	// nsICSSDeclaration/GetComputedStyle are not usable from the frozen API.
+	nsCOMPtr<nsIInterfaceRequestor> req = do_QueryInterface(domWin);
+	NS_ENSURE_TRUE(req, NS_ERROR_FAILURE);
 
-	nsCOMPtr<nsIDOMCSSValue> cssValue;
-	computedStyle->GetPropertyCSSValue(NS_LITERAL_STRING("background-image"), getter_AddRefs(cssValue));
+	nsCOMPtr<nsIDOMWindowUtils> winUtils;
+	rv = req->GetInterface(NS_GET_IID(nsIDOMWindowUtils), getter_AddRefs(winUtils));
+	NS_ENSURE_SUCCESS(rv, NS_ERROR_FAILURE);
+	NS_ENSURE_TRUE(winUtils, NS_ERROR_FAILURE);
 
 	nsString bgUrl;
-	PRUint16 type;
-	rv = cssValue->GetCssValueType(&type);
-	if (type == nsIDOMCSSValue::CSS_VALUE_LIST) {
-		// gg
-		cssValue->GetCssText(bgUrl); 		
-		if (bgUrl.IsEmpty() || bgUrl.Compare(L"none") == 0)
-			return NS_ERROR_FAILURE;
-		int32_t pos = bgUrl.Find("url(");
-		if ( pos != -1) {
-			bgUrl.Cut(0,4);
-			pos = bgUrl.FindChar(')');
-			bgUrl.Cut(pos,-1);
-			if (bgUrl.First() == '"') {
-				bgUrl.Cut(0,1);				
-				bgUrl.Cut(bgUrl.Length()-1,1);
-			}
+	rv = winUtils->GetVisitedDependentComputedStyle(domElement,
+			NS_LITERAL_STRING(""), NS_LITERAL_STRING("background-image"), bgUrl);
+	NS_ENSURE_SUCCESS(rv, NS_ERROR_FAILURE);
+	if (bgUrl.IsEmpty() || bgUrl.Compare(u"none") == 0)
+		return NS_ERROR_FAILURE;
+
+	int32_t pos = bgUrl.Find("url(");
+	if ( pos != -1) {
+		bgUrl.Cut(0,4);
+		pos = bgUrl.FindChar(')');
+		bgUrl.Cut(pos,-1);
+		if (bgUrl.First() == '"') {
+			bgUrl.Cut(0,1);				
+			bgUrl.Cut(bgUrl.Length()-1,1);
 		}
-	} else {
-		nsCOMPtr<nsIDOMCSSPrimitiveValue> primitiveValue = do_QueryInterface(cssValue);
-		if (!primitiveValue) return NS_ERROR_FAILURE;
-
-		rv = primitiveValue->GetPrimitiveType(&type);
-		NS_ENSURE_SUCCESS(rv, NS_ERROR_FAILURE);
-
-		if (type != nsIDOMCSSPrimitiveValue::CSS_URI) 
-			return NS_ERROR_FAILURE;
-
-		rv = primitiveValue->GetStringValue(bgUrl);
-		NS_ENSURE_SUCCESS(rv, NS_ERROR_FAILURE);
 	}
 
 	// Resolve the url with the base
@@ -527,23 +522,31 @@ bool GetFrameURL(nsIWebBrowser* aWebBrowser, nsIDOMNode* aNode, nsString& aUrl)
 		if (NS_FAILED(rv) || !contextDocument) return false;
 	}
 	else {
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
 		nsCOMPtr<nsIWebBrowserFocus> browserFocus = do_QueryInterface(aWebBrowser, &rv);
 		NS_ENSURE_TRUE(browserFocus, false);
 		browserFocus->GetFocusedWindow(getter_AddRefs(dom));
 		NS_ENSURE_TRUE(dom, false);
-		rv = dom->GetDocument(getter_AddRefs(contextDocument));
+		nsCOMPtr<nsPIDOMWindowOuter> fpiWin(do_QueryInterface(dom));
+		if (!fpiWin) return false;
+		nsIDocShell* fDocShell = fpiWin->GetDocShell();
+		if (!fDocShell) return false;
+		contextDocument = do_GetInterface(fDocShell);
 		NS_ENSURE_TRUE(contextDocument, false);
 	}
 
-	nsCOMPtr<nsIDOMWindow> domWindow;
+	nsCOMPtr<mozIDOMWindowProxy> domWindow;
 	aWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
 	if (NS_FAILED(rv) || !domWindow) 
 		return false;
 
-	nsCOMPtr<nsIDOMDocument> document;
-	rv = domWindow->GetDocument(getter_AddRefs(document));
-	if (NS_FAILED(rv)) return false;
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(domWindow));
+	if (!piWin) return false;
+	nsIDocShell* docShell = piWin->GetDocShell();
+	if (!docShell) return false;
+
+	nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
+	if (!document) return false;
 
 	if(document == contextDocument) 
 		return false;
@@ -680,84 +683,53 @@ bool ZipExtractFiles(nsIFile* zipFile, nsIFile* folder)
 #include "nsIScriptObjectPrincipal.h"
 #include "nsIScriptContext.h"
 #include "nsIScriptGlobalObject.h"
+#include "nsPIDOMWindow.h"
+#include "mozIDOMWindow.h"
+#include "nsIDOMWindowUtils.h"
+#include "mozilla/ErrorResult.h"
 #include "mozilla/dom/ScriptSettings.h"
-#include "nsIJSContextStack.h"
 #include "jsapi.h"
 #include "js/GCAPI.h"
+#include "js/CompilationAndEvaluation.h"
 #include "jsfriendapi.h"
 
-bool InjectJS(nsIDOMWindow* dom, const wchar_t* userScript, CString& result)
+bool InjectJS(mozIDOMWindowProxy* dom, const wchar_t* userScript, CString& result)
 {
-	nsresult rv;
-	nsCOMPtr<nsIJSContextStack> cs = do_GetService("@mozilla.org/js/xpc/XPConnect;1");
-	if (!cs) {		
-		nsCOMPtr<nsIDOMDocument> document;
-		dom->GetDocument(getter_AddRefs(document));
-		NS_ENSURE_TRUE(document, false);
+	if (!dom) return false;
 
-		nsCOMPtr<nsIDOMElement> body;
-		rv = document->GetDocumentElement (getter_AddRefs(body));
-		NS_ENSURE_SUCCESS(rv, FALSE);
-
-		nsCOMPtr<nsIDOMElement> scriptElement;
-		rv = document->CreateElement(nsDependentString(L"script"), getter_AddRefs(scriptElement));
-		NS_ENSURE_SUCCESS(rv, FALSE);
-
-		nsCOMPtr<nsIDOMHTMLScriptElement> scriptTag = do_QueryInterface(scriptElement);
-		NS_ENSURE_TRUE(scriptTag, FALSE);
-
-		scriptTag->SetText(nsDependentString(userScript));
-		scriptTag->SetType(nsDependentString(L"text/javascript"));
-
-		nsCOMPtr<nsIDOMNode> notused, node = do_QueryInterface(scriptTag);
-		rv = body->AppendChild(node, getter_AddRefs(notused));
-		BOOL ret = NS_SUCCEEDED(rv);
-		body->RemoveChild(node, getter_AddRefs(notused));
-		return ret;
-	}
-
-	nsCOMPtr<nsPIDOMWindow> piWin(do_QueryInterface(dom));
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(dom));
 	if (!piWin) return false;
-	nsIDocShell* docShell = piWin->GetDocShell();
-	if (!docShell) return false;
 
-	nsCOMPtr<nsIScriptGlobalObject> global = docShell->GetScriptGlobalObject();
-	NS_ENSURE_TRUE(global, FALSE);
-
-	nsPIDOMWindow *innerWin = piWin->GetCurrentInnerWindow();
-	nsCOMPtr<nsIScriptGlobalObject> innerGlobal = do_QueryInterface(innerWin);
-	NS_ENSURE_TRUE(innerGlobal, FALSE);
-	nsCOMPtr<nsIScriptContext> scriptContext = global->GetContext();
-	NS_ENSURE_TRUE(scriptContext, FALSE);
-
+	// Push popup state so window.open() calls from injected scripts behave as
+	// allowed chrome. It must stay in scope for the whole evaluation.
 	NS_AUTO_POPUP_STATE_PUSHER popup(piWin, openAllowed);
-	
-	JSContext* cx = scriptContext->GetNativeContext();
-	if (!cx) return FALSE;
 
-	JS::Rooted<JSObject*> _globalJSObject(JS_GetRuntime(cx), innerGlobal->GetGlobalJSObject());
-	NS_ENSURE_SUCCESS(cs->Push(cx), FALSE);
-	JSAutoRequest ar(cx);
-	JSAutoNullableCompartment ac(cx, _globalJSObject);
-	JS::Rooted<JS::Value> asyncStack(cx, JS::NullValue());
+	nsPIDOMWindowInner* innerWindow = piWin->GetCurrentInnerWindow();
+	if (!innerWindow) return false;
 
-	docShell->NotifyJSRunToCompletionStart("InjectJS", L"InjectJS", L"InjectJS", 1, asyncStack, "");
-	
-	JS::Rooted<JSObject*> globalJSObject(cx, innerGlobal->GetGlobalJSObject());
-	JS::Rooted<JS::Value> v (cx, JS::UndefinedValue());
+	mozilla::dom::AutoJSAPI jsapi;
+	if (!jsapi.Init(innerWindow)) return false;
+
+	JSContext* cx = jsapi.cx();
+
+	JS::Rooted<JS::Value> v(cx, JS::UndefinedValue());
 	JS::CompileOptions opts(cx);
 	opts.setFileAndLine("kmeleon", 0);
 	opts.setNoScriptRval(false);
-	JS::Evaluate(cx, opts, userScript, wcslen(userScript), &v);
-	::JS_ReportPendingException(cx);
+	if (!JS::Evaluate(cx, opts, (const char16_t*)userScript, wcslen(userScript), &v)) {
+		jsapi.ReportException();
+		return TRUE;
+	}
+
 	if (v.isString() && !v.isObject()) {
 		JSString* str = v.toString();
-		size_t l = JS_GetStringLength(str);		
-		js::CopyStringChars(cx, result.GetBufferSetLength(l + 1), str, l);
+		size_t l = JS_GetStringLength(str);
+		// Copy the JS string (Latin1 or two-byte) into the wide result buffer
+		// using the public JSAPI (js::CopyStringChars is not exported).
+		wchar_t* dest = result.GetBufferSetLength(l + 1);
+		JS_CopyStringChars(cx, mozilla::Range<char16_t>(reinterpret_cast<char16_t*>(dest), l), str);
 		result.SetAt(l, 0);
 	}
-	cs->Pop(nullptr);	
-	docShell->NotifyJSRunToCompletionStop();
 	return TRUE;
 }
 
@@ -765,7 +737,7 @@ bool RunJS(const wchar_t* userScript, CString& result)
 {
 	nsCOMPtr<nsIAppShellService> appShellService(do_GetService(NS_APPSHELLSERVICE_CONTRACTID));
 	NS_ENSURE_TRUE(appShellService, false);
-	nsCOMPtr<nsIDOMWindow> win;
+	nsCOMPtr<mozIDOMWindowProxy> win;
 	appShellService->GetHiddenDOMWindow(getter_AddRefs(win));
 	NS_ENSURE_TRUE(win, false);
 	return InjectJS(win, userScript, result);

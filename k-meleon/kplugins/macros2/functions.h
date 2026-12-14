@@ -18,6 +18,7 @@
 */
 
 #include <map>
+#include <memory>
 #include <stdio.h>
 #include <ctime>
 
@@ -386,7 +387,7 @@ Value ExecuteFunction(const char* name);
 		if (preftype == PREF_UNISTRING) {
 			long len = kFuncs->GetPreference(PREF_STRING, pref, 0, L"");			
 			if (!len) return Value("");
-			std::auto_ptr<char> cRetval((char*)calloc(sizeof(char), len+1));
+			std::unique_ptr<char, void(*)(void*)> cRetval((char*)calloc(sizeof(char), len+1), free);
 			kFuncs->GetPreference(PREF_STRING, pref, cRetval.get(), L"");
 			if (strncmp(cRetval.get(), "chrome:",7) == 0) {
 				len = kFuncs->GetPreference(PREF_LOCALIZED, pref, 0, L"");			

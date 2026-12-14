@@ -136,6 +136,25 @@ function openTyped($OpenURL)
   }
 }
 
+# Opening helpers. The 2019 "updates from siria" refactor dropped these from
+# main.kmm but left callers behind (console2.kmm, mtypes.kmm, hotlink.kmm,
+# search.kmm, newsfox.kmm, reload.kmm), so those macros silently did nothing.
+# Restored here using the current open*() primitives.
+OpenURL_InNew{
+# Open in a new tab, or a new window when tabbed browsing is off.
+$OpenURL==""?0:$kTabs?opentab($OpenURL):opennew($OpenURL);
+}
+
+OpenURL_InNewWindow{
+# Always open in a new window.
+$OpenURL==""?0:opennew($OpenURL);
+}
+
+OpenURL_InBg{
+# Same as OpenURL_InNew, but opened in the background.
+$OpenURL==""?0:$kTabs?openbgtab($OpenURL):openbg($OpenURL);
+}
+
 # ----- Event Handling
 
 # Append any macro to be executed On<event> to the appropriate string (semicolon-separated lists):

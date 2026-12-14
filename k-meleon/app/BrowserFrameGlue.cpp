@@ -53,6 +53,7 @@
 
 
 #include "stdafx.h"
+#include "MozUtils.h"
 #include "MfcEmbed.h"
 #include "BrowserFrm.h"
 #include "Dialogs.h"
@@ -112,10 +113,14 @@ void CBrowserFrame::BrowserFrameGlueObj::UpdateBusyState(PRBool aBusy)
 	   // XXX We have to resize XUL dialog manually. They should have they own
 	   // glue and window object!
 	   if (pThis->m_bSizeOnLoad) {
-	      nsCOMPtr<nsIDOMWindow> domWindow;
+	      nsCOMPtr<mozIDOMWindowProxy> domWindow;
           pThis->m_wndBrowserView.mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
-	      if (domWindow) 
-	         domWindow->SizeToContent();
+	      if (domWindow) {
+		     // sizeToContent() is no longer exposed in C++ on UXP; drive it
+		     // through the window's own JS.
+		     CString result;
+		     ::InjectJS(domWindow, L"try{sizeToContent()}catch(e){}", result);
+		  }
 
 		  // It must be repositionned somewhat after the resize. Centering it
 		  // all the time is not that bad.
@@ -678,13 +683,17 @@ void CBrowserFrame::BrowserFrameGlueObj::ShowContextMenu(PRUint32 aContextFlags,
         rv = node->GetOwnerDocument(getter_AddRefs(contextDocument));
         if (NS_FAILED(rv) || !contextDocument) return;
 
-        nsCOMPtr<nsIDOMWindow> domWindow;
+        nsCOMPtr<mozIDOMWindowProxy> domWindow;
         rv = pThis->m_wndBrowserView.mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
         if (NS_FAILED(rv) || !domWindow) return;
 
-        nsCOMPtr<nsIDOMDocument> document;
-        rv = domWindow->GetDocument(getter_AddRefs(document));
-        if (NS_FAILED(rv)) return;
+        nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(domWindow));
+        if (!piWin) return;
+        nsIDocShell* docShell = piWin->GetDocShell();
+        if (!docShell) return;
+
+        nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
+        if (!document) return;
 
         if(document != contextDocument)
         {

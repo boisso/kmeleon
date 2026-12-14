@@ -37,6 +37,8 @@ public:
 	NS_DECL_NSIXULRUNTIME
 	NS_DECL_NSIAPPSTARTUP
 	//NS_DECL_NSIAPPSTARTUP2
+protected:
+	virtual ~KmAppInfo() {}
 };
 
 

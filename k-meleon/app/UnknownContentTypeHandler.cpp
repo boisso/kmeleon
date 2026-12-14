@@ -344,8 +344,8 @@ NS_IMETHODIMP
 	{
 		nsString title = NS_LITERAL_STRING ("Save As:");
 
-		nsCOMPtr<nsIDOMWindowInternal> parent( do_GetInterface( aWindowContext ) );
-		filePicker->Init(parent, title, nsIFilePicker::modeSave);
+		nsCOMPtr<mozIDOMWindowProxy> parent( do_GetInterface( aWindowContext ) );
+		filePicker->Init(parent, title, nsIFilePicker::modeSave, false);
 		filePicker->SetDefaultString(nsDependentString(aDefaultFile));
 		nsString wildCardExtension (NS_LITERAL_STRING("*").get());
 		if (aSuggestedFileExtension) {
@@ -427,7 +427,7 @@ CString CUnknownContentTypeHandler::GetTypeName()
 		nsString mimeDesc;
 		rv = mimeInfo->GetDescription(mimeDesc);
 		if(NS_SUCCEEDED(rv)) {
-			if (*mimeDesc.get())
+			if (!mimeDesc.IsEmpty())
 				return CString(W2CA(mimeDesc.get()));
 			if (*mimeType.get())	
 				return CString(A2CT(mimeType.get()));
@@ -1365,7 +1365,7 @@ return NS_OK;
 
 */
 
-// Boû‘e de dialogue COpenSaveDlg
+// Boï¿½ï¿½e de dialogue COpenSaveDlg
 
 //IMPLEMENT_DYNAMIC(COpenSaveDlg, CDialog)
 COpenSaveDlg::COpenSaveDlg(CWnd* pParent /*=NULL*/)

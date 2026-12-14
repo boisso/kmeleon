@@ -22,7 +22,7 @@
 
 #include <nsIKeygenThread.h>
 
-extern CWnd* CWndForDOMWindow(nsIDOMWindow *aWindow);
+extern CWnd* CWndForDOMWindow(mozIDOMWindowProxy *aWindow);
 
 NS_IMPL_ISUPPORTS (CGenKeyPairDialogs, nsIGeneratingKeypairInfoDialogs)
 
@@ -37,7 +37,7 @@ CGenKeyPairDialogs::~CGenKeyPairDialogs()
 NS_IMETHODIMP CGenKeyPairDialogs::DisplayGeneratingKeypairInfo (nsIInterfaceRequestor *ctx,
 						    nsIKeygenThread *runnable)
 {
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (ctx);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (ctx);
 	CWnd* wnd = CWndForDOMWindow(parent);
 	if (wnd)
 		wnd = wnd->GetLastActivePopup();
@@ -48,7 +48,7 @@ NS_IMETHODIMP CGenKeyPairDialogs::DisplayGeneratingKeypairInfo (nsIInterfaceRequ
 	return NS_OK;
 }
 
-// Boîte de dialogue CGenKeyPairDialog
+// Boï¿½te de dialogue CGenKeyPairDialog
 
 //IMPLEMENT_DYNAMIC(CGenKeyPairDialog, CDialog)
 CGenKeyPairDialog::CGenKeyPairDialog(nsIKeygenThread* runnable, CWnd* pParent /*=NULL*/)

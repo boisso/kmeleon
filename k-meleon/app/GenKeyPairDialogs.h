@@ -36,6 +36,8 @@ public:
 	NS_DECL_NSIGENERATINGKEYPAIRINFODIALOGS
 
 	CGenKeyPairDialogs();
+
+protected:
 	virtual ~CGenKeyPairDialogs();
 };
 
@@ -46,6 +48,8 @@ public:
 	NS_DECL_ISUPPORTS
 
 	GenKeyPairObserver(CWnd* wnd) : mWnd(wnd) {};
+
+protected:
 	virtual ~GenKeyPairObserver() {};
 
 	CWnd* mWnd;
@@ -63,7 +67,7 @@ public:
 
 protected:
 	nsIKeygenThread* mRunnable;
-	nsCOMPtr<GenKeyPairObserver> mObserver;
+	nsCOMPtr<nsIObserver> mObserver;
 	virtual void DoDataExchange(CDataExchange* pDX);    // Prise en charge DDX/DDV
 
 	DECLARE_MESSAGE_MAP()

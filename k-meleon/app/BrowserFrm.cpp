@@ -1309,8 +1309,10 @@ void CBrowserFrame::OnShowFindBar()
 		tafinder->GetIsActive(&b);
 		if (b == PR_FALSE)
 		{
-			nsCOMPtr<nsIDOMWindow> dom(do_GetInterface(GetActiveView()->mWebBrowser));
-			tafinder->StartNewFind(dom, PR_FALSE);
+			// StartNewFind was removed from nsITypeAheadFind on UXP; initialize
+			// the finder on the view's docShell instead.
+			CBrowserWrapper* wrapper = GetActiveView()->GetBrowserWrapper();
+			if (wrapper) tafinder->Init(wrapper->GetDocShell());
 		}
 	}
 #endif

@@ -98,7 +98,9 @@ public:
 	NS_DECL_ISUPPORTS
 
 	CSimpleFileEnumerator() : mPos (NULL) {}
+protected:
 	~CSimpleFileEnumerator() {}
+public:
 
 	void AddElement(LPCTSTR str)
 	{
@@ -124,7 +126,7 @@ public:
 
 		nsresult rv;
 #ifdef _UNICODE
-		rv = NS_NewLocalFile(nsString(str), TRUE, getter_AddRefs(localFile));
+		rv = NS_NewLocalFile(nsDependentString(reinterpret_cast<const char16_t*>(str.GetString()), str.GetLength()), TRUE, getter_AddRefs(localFile));
 #else
 		rv = NS_NewNativeLocalFile(nsCString(str), TRUE, getter_AddRefs(localFile));
 #endif
@@ -288,7 +290,7 @@ NS_METHOD KmFileLocProvider::CloneMozBinDirectory(nsIFile **aLocalFile)
 		::GetModuleFileName(0, path.GetBuffer(_MAX_PATH), _MAX_PATH);
 		path.ReleaseBuffer(path.ReverseFind(_T('\\')));
 
-		NS_NewLocalFile(nsDependentString(path),true,getter_AddRefs(mMozBinDirectory));
+		NS_NewLocalFile(nsDependentString(reinterpret_cast<const char16_t*>(path.GetString()), path.GetLength()),true,getter_AddRefs(mMozBinDirectory));
 		/*
 		// Get the mozilla bin directory
 		// 1. Check the directory service first for NS_XPCOM_CURRENT_PROCESS_DIR
@@ -420,7 +422,7 @@ NS_METHOD KmFileLocProvider::GetProductDirectory(nsIFile **aLocalFile, bool aLoc
 			CString path;
 			SHGetFolderPath(NULL, clsid, NULL, 0, path.GetBuffer(MAX_PATH));
 			path.ReleaseBuffer();
-			rv = NS_NewLocalFile(nsString(path), true, getter_AddRefs(localDir));
+			rv = NS_NewLocalFile(nsDependentString(reinterpret_cast<const char16_t*>(path.GetString()), path.GetLength()), true, getter_AddRefs(localDir));
 			if (NS_SUCCEEDED(rv))
 				rv = localDir->Exists(&exists);
 

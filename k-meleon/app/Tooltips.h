@@ -27,7 +27,7 @@ public:
    void Hide();
    void Show(const TCHAR *text, int x, int y);
 
-   TCHAR *pszText;
+   CString m_text;
 
 protected:
 	//{{AFX_MSG(CKmToolTip)

@@ -1337,7 +1337,7 @@ PromptDlgProc( HWND hwnd,
 
 void OpenURL(char *url, int mode = 0)
 {
-	char szOpenURLcmd[80];
+	std::string szOpenURLcmdBuf;
 	const char* pref;
 	switch (mode) {
 
@@ -1348,7 +1348,10 @@ void OpenURL(char *url, int mode = 0)
 			pref = PREFERENCE_BOOKMARKS_OPENURL; break;
 	}
 
-	kPlugin.kFuncs->GetPreference(PREF_STRING, pref, szOpenURLcmd, (char*)"");
+	int szOpenURLcmdLen = (int)kPlugin.kFuncs->GetPreference(PREF_STRING, pref, NULL, (char*)"");
+    szOpenURLcmdBuf.resize(szOpenURLcmdLen + 1);
+    char *szOpenURLcmd = &szOpenURLcmdBuf[0];
+    kPlugin.kFuncs->GetPreference(PREF_STRING, pref, szOpenURLcmd, (char*)"");
 
 	if (!*szOpenURLcmd) {
 		if (mode != 0) return;

@@ -19,7 +19,7 @@ ContentDispatchChooser::~ContentDispatchChooser(void)
 
 NS_IMETHODIMP ContentDispatchChooser::Ask(nsIHandlerInfo *aHandler,	nsIInterfaceRequestor *aWindowContext, nsIURI *aURI, PRUint32 aReason)
 {
-	nsCOMPtr<nsIDOMWindow> domWindow(do_GetInterface(aWindowContext));
+	nsCOMPtr<mozIDOMWindowProxy> domWindow(do_GetInterface(aWindowContext));
 	CWnd *wnd = CWndForDOMWindow(domWindow);
 	
 	nsEmbedCString scheme;

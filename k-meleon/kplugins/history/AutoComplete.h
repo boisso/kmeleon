@@ -183,7 +183,7 @@ PRBool CACListener::AddEltToList(nsISupports* aElement)
 	acItem->GetComment(&comment);
 	NS_UTF16ToCString(nsDependentString(comment),NS_CSTRING_ENCODING_NATIVE_FILESYSTEM,nsCStr);
 	m_ACIt->comment = strdup(nsCStr.get());
-	nsMemory::Free(comment);
+	free(comment);
 
 	m_ACIt->score = 0;
 	m_ACIt++;

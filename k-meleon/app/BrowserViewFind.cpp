@@ -127,7 +127,7 @@ void CBrowserView::OnFindNext() {
 		// start at the beginning. So I collapse the selection.
         if (mpBrowserFrame->m_wndFindBar->StartSel())
 		{
-			nsCOMPtr<nsIDOMWindow> dom(do_GetInterface(mWebBrowser));
+			nsCOMPtr<mozIDOMWindowProxy> dom(do_GetInterface(mWebBrowser));
 			if (dom)
 			{
 				// Have to look if we have frames. It's a little violent
@@ -161,7 +161,7 @@ void CBrowserView::OnFindNext() {
 	  mpBrowserFrame->m_wndFindBar->OnFound();
    }
    
-   nsMemory::Free(stringBuf);
+   free(stringBuf);
    */
 }
 

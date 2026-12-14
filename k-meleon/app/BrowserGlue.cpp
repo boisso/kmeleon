@@ -36,6 +36,7 @@
 #include "nsISSLStatus.h"
 #include "nsIDialogParamBlock.h"
 #include "nsIX509CertDB.h"
+#include "nsIX509Cert.h"
 #include "nsIDOMEventTarget.h"
 
 CBrowserGlue::~CBrowserGlue()

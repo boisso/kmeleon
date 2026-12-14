@@ -19,6 +19,9 @@
 #include <nsIEmbeddingSiteWindow.h>
 #include <nsComponentManagerUtils.h>
 #include <nsISimpleEnumerator.h>
+#include <nsIInterfaceRequestorUtils.h>
+#include <nsPIDOMWindow.h>
+#include <nsIDocShell.h>
 #include <nsIObserver.h>
 #include <nsMemory.h>
 #include <jsapi.h>
@@ -88,7 +91,7 @@ bool CCmdList::Run(HWND hwnd, UINT command, UINT mode) {
 		nsCOMPtr<nsIWebBrowser> browser;
 		kPlugin.kFuncs->GetMozillaWebBrowser(hwnd, getter_AddRefs(browser));
 		if (!browser) return false;
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
 		browser->GetContentDOMWindow(getter_AddRefs(dom));
 		if ((GetKeyState(VK_CONTROL) & 0x8000))
 			mode |= 256;
@@ -96,7 +99,8 @@ bool CCmdList::Run(HWND hwnd, UINT command, UINT mode) {
 			mode |= 512;
 		if ((GetKeyState(VK_MENU) & 0x8000))
 			mode |= 1024;
-		iter->second->OnCommand(dom, mode, nullptr);
+		nsCOMPtr<nsIDOMWindow> domWin = do_QueryInterface(dom);
+		iter->second->OnCommand(domWin, mode, nullptr);
 		return true;
 	}
 	return false;
@@ -233,14 +237,12 @@ NS_IMETHODIMP CJSBridge::Id(nsIDOMWindow *window, const char *id)
 	nsCOMPtr<nsIWebBrowserChrome> chrome;
 	HWND hWin = NULL;
 
-	if (mWWatch) {
-		nsCOMPtr<nsIDOMWindow> fosterParent;
-		if (!window) { // it will be a dependent window. try to find a foster parent.
-			mWWatch->GetActiveWindow(getter_AddRefs(fosterParent));
-			window = fosterParent;
-		}
-		mWWatch->GetChromeForWindow(window, getter_AddRefs(chrome));
-	}
+	nsCOMPtr<mozIDOMWindowProxy> winProxy = do_QueryInterface(window);
+	if (!winProxy)
+		// it will be a dependent window. try to find a foster parent.
+		mWWatch->GetActiveWindow(getter_AddRefs(winProxy));
+	if (winProxy)
+		mWWatch->GetChromeForWindow(winProxy, getter_AddRefs(chrome));
 
 	if (chrome) {
 		nsCOMPtr<nsIEmbeddingSiteWindow> site(do_QueryInterface(chrome));
@@ -445,7 +447,9 @@ public:
 	NS_DECL_KMIWINDOW
 
 	CWin() {};
+protected:
 	virtual ~CWin() {};
+public:
 	HWND hWnd;
 };
 
@@ -457,7 +461,9 @@ public:
 	NS_DECL_KMITAB
 
 	CTab(HWND ahWnd) : hWnd(ahWnd) {};
+protected:
 	virtual ~CTab() {};
+public:
 	HWND hWnd;
 };
 
@@ -503,19 +509,32 @@ NS_IMETHODIMP CTab::GetBrowser(nsIWebBrowser **browser)
 	return s ? NS_OK : NS_ERROR_FAILURE;
 }
 
+static nsresult GetRootForBrowser(nsIWebBrowser* aBrowser, nsIDOMEventTarget** aTarget)
+{
+	nsCOMPtr<nsIDocShell> docShell(do_GetInterface(aBrowser));
+	NS_ENSURE_TRUE(docShell, NS_ERROR_FAILURE);
+
+	nsCOMPtr<nsPIDOMWindowOuter> piWin(do_GetInterface(docShell));
+	NS_ENSURE_TRUE(piWin, NS_ERROR_FAILURE);
+
+	mozilla::dom::EventTarget* eventTarget = piWin->GetChromeEventHandler();
+	NS_ENSURE_TRUE(eventTarget, NS_ERROR_FAILURE);
+
+	nsCOMPtr<nsIDOMEventTarget> target = do_QueryInterface(eventTarget);
+	NS_ENSURE_TRUE(target, NS_ERROR_FAILURE);
+
+	*aTarget = target;
+	NS_ADDREF(*aTarget);
+	return NS_OK;
+}
+
 NS_IMETHODIMP CTab::GetRoot(nsIDOMEventTarget **root)
 {
 	nsCOMPtr<nsIWebBrowser> browser;
 	kPlugin.kFuncs->GetMozillaWebBrowser(hWnd, getter_AddRefs(browser));
 	if (!browser) return NS_ERROR_FAILURE;
 
-	nsCOMPtr<nsIDOMWindow> dom;
-	browser->GetContentDOMWindow(getter_AddRefs(dom));
-	if (!dom) return NS_ERROR_FAILURE;
-
-	dom->GetWindowRoot(root);
-	if (!root) return NS_ERROR_FAILURE;
-	return NS_OK;
+	return GetRootForBrowser(browser, root);
 }
 
 NS_IMETHODIMP CJSBridge::GetWindows(uint32_t *length, kmIWindow * **list)
@@ -596,7 +615,7 @@ void CJSBridge::OnCreateWindow(HWND hWnd, int flag)
 
 bool notifySwitchTab(nsIObserver *aListener, void* aData)
 {
-	nsIDOMWindow* dom = static_cast<nsIDOMWindow*>(aData);
+	nsISupports* dom = static_cast<nsISupports*>(aData);
 	aListener->Observe(dom, "kmeleon-switchtab", nullptr);
 	return true;
 }
@@ -607,12 +626,9 @@ void CJSBridge::OnSwitchTab(HWND oldhWnd, HWND newhWnd)
 	kPlugin.kFuncs->GetMozillaWebBrowser(newhWnd, getter_AddRefs(browser));
 	if (!browser) return;
 
-	nsCOMPtr<nsIDOMWindow> dom;
+	nsCOMPtr<mozIDOMWindowProxy> dom;
 	browser->GetContentDOMWindow(getter_AddRefs(dom));
 	if (!dom) return;
-
-	nsCOMPtr<nsIDOMEventTarget> root;
-	dom->GetWindowRoot(getter_AddRefs(root));
 
 	mListeners.EnumerateForwards(notifySwitchTab, dom);
 }

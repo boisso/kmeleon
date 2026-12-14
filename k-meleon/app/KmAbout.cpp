@@ -115,9 +115,3 @@ KmAbout::GetURIFlags(nsIURI *aURI, uint32_t *result)
 
 	return NS_ERROR_ILLEGAL_VALUE;
 }
-
-NS_IMETHODIMP
-KmAbout::GetIndexedDBOriginPostfix(class nsIURI *,class nsAString &)
-{
-	return NS_ERROR_NOT_IMPLEMENTED;
-}

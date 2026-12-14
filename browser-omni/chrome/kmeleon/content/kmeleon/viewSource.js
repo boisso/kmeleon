@@ -79,11 +79,27 @@ function getSelectionController() {
                  .QueryInterface(Ci.nsISelectionController);
 }
 
+// Some callers (e.g. the Error Console, which shows macro errors) pass a bare
+// local path such as "F:\dir\file.kmm". "view-source:F:\..." would parse "f" as
+// the URL scheme and fail with NS_ERROR_UNKNOWN_PROTOCOL, so convert local
+// paths to file:/// URLs first.
+function makeLocalPathURL(url)
+{
+  if (!/^[a-zA-Z]:[\\\/]/.test(url) && !/^\\\\/.test(url))
+    return url;
+
+  var path = url.replace(/\\/g, "/");
+  if (path.charAt(0) == "/")            // \\server\share -> file://server/share
+    return "file:" + path;
+  return "file:///" + path;             // F:\dir\file   -> file:///F:/dir/file
+}
+
 function viewSource(url)
 {
   if (!url)
     return; // throw Components.results.NS_ERROR_FAILURE;
-    
+
+  url = makeLocalPathURL(url);
   var viewSrcUrl = "view-source:" + url;
 
   gBrowser.addEventListener("pagehide", onUnloadContent, true);
@@ -173,9 +189,14 @@ function viewSource(url)
   }
 
   if (loadFromURL) {
-    // Currently, an exception is thrown if the URL load fails...
     var loadFlags = Ci.nsIWebNavigation.LOAD_FLAGS_NONE;
-    getWebNavigation().loadURI(viewSrcUrl, loadFlags, null, null, null);
+    try {
+      getWebNavigation().loadURI(viewSrcUrl, loadFlags, null, null, null);
+    } catch (e) {
+      // Never let an unloadable URL (unsupported scheme, malformed URI, ...)
+      // escape as an uncaught exception into the Error Console.
+      Components.utils.reportError("View Source could not load " + viewSrcUrl + ": " + e);
+    }
   }
 
   // Check the view_source.wrap_long_lines pref and set the menuitem's checked

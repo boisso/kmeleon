@@ -215,10 +215,23 @@ NS_IMETHODIMP CBrowserImpl::GetInterface(const nsIID &aIID, void** aInstancePtr)
 	// service is missing we just fall back to the regular 
 	// implementation of nsIPrompt
 
-	if(aIID.Equals(NS_GET_IID(nsIDOMWindow)))
+	if(aIID.Equals(NS_GET_IID(nsIDOMWindow)) ||
+	   aIID.Equals(NS_GET_IID(mozIDOMWindowProxy)) ||
+	   aIID.Equals(NS_GET_IID(nsPIDOMWindowOuter)))
 	{
-		if (mWebBrowser)
-			return mWebBrowser->GetContentDOMWindow((nsIDOMWindow **) aInstancePtr);
+		if (mWebBrowser) {
+			nsCOMPtr<mozIDOMWindowProxy> domWindow;
+			mWebBrowser->GetContentDOMWindow(getter_AddRefs(domWindow));
+			if (domWindow) {
+				// UXP window watcher asks for nsPIDOMWindowOuter to locate the
+				// new top-level window's docshell.
+				if (aIID.Equals(NS_GET_IID(nsPIDOMWindowOuter)))
+					return domWindow->QueryInterface(aIID, aInstancePtr);
+				*aInstancePtr = domWindow.get();
+				NS_ADDREF(domWindow);
+				return NS_OK;
+			}
+		}
 		return NS_ERROR_NOT_INITIALIZED;
 	}
 
@@ -591,7 +604,7 @@ NS_IMETHODIMP CBrowserImpl::OnHideTooltip()
 }
 
 #ifdef USE_WINDOW_PROVIDER
-NS_IMETHODIMP CBrowserImpl::ProvideWindow(nsIDOMWindow *aParent, uint32_t aChromeFlags, bool aCalledFromJS, bool aPositionSpecified, bool aSizeSpecified, nsIURI *aURI, const nsAString & aName, const nsACString & aFeatures, bool *aWindowIsNew, nsIDOMWindow * *_retval)
+NS_IMETHODIMP CBrowserImpl::ProvideWindow(mozIDOMWindowProxy *aParent, uint32_t aChromeFlags, bool aCalledFromJS, bool aPositionSpecified, bool aSizeSpecified, nsIURI *aURI, const nsAString & aName, const nsACString & aFeatures, bool aForceNoOpener, bool *aWindowIsNew, mozIDOMWindowProxy * *_retval)
 {
 	NS_ENSURE_ARG_POINTER(aParent);
 	*_retval = nullptr;
@@ -640,11 +653,11 @@ NS_IMETHODIMP CBrowserImpl::ProvideWindow(nsIDOMWindow *aParent, uint32_t aChrom
 	nsCOMPtr<nsIWebBrowser> browser = window->GetWebBrowser();
 	NS_ENSURE_TRUE(browser, NS_OK);
 
-	nsCOMPtr<nsIDOMWindow> domWindow;
+	nsCOMPtr<mozIDOMWindowProxy> domWindow;
 	browser->GetContentDOMWindow(getter_AddRefs(domWindow));
 	NS_ENSURE_TRUE(domWindow, NS_OK);
 	
-	nsCOMPtr<nsIDOMWindow> currentWindow;
+	nsCOMPtr<mozIDOMWindowProxy> currentWindow;
 	mWebBrowser->GetContentDOMWindow(getter_AddRefs(currentWindow));
 	NS_ENSURE_TRUE(currentWindow, NS_OK);
 	
@@ -689,7 +702,7 @@ NS_IMETHODIMP CBrowserImpl::HandleEvent(nsIDOMEvent *aEvent)
 		node = do_QueryInterface(target);
 		nsString name;
 		node->GetNodeName(name);
-		if (name.Compare(L"xul:thumb") == 0 || name.Compare(L"xul:scrollbarbutton") == 0 || name.Compare(L"xul:slider") == 0) {
+		if (name.Compare(u"xul:thumb") == 0 || name.Compare(u"xul:scrollbarbutton") == 0 || name.Compare(u"xul:slider") == 0) {
 			view->m_contextNode = nullptr;
 		}
 		else
@@ -866,12 +879,12 @@ NS_IMETHODIMP CBrowserImpl::HandleEvent(nsIDOMEvent *aEvent)
 			NS_ENSURE_TRUE (domDoc, NS_ERROR_FAILURE);
 
 			/* See if this is from the toplevel frame */
-			nsCOMPtr<nsIDOMWindow> domWin;
-			nsCOMPtr<nsPIDOMWindow> pdomWin;
+			nsCOMPtr<mozIDOMWindowProxy> domWin;
+			nsCOMPtr<nsPIDOMWindowOuter> pdomWin;
 			domDoc->GetDefaultView(getter_AddRefs(domWin));
 			NS_ENSURE_TRUE (domWin, NS_ERROR_FAILURE);
 
-			nsCOMPtr<nsIDOMWindow> topDomWin;
+			nsCOMPtr<nsPIDOMWindowOuter> topDomWin;
 			pdomWin = do_QueryInterface(domWin);
 			topDomWin = pdomWin->GetTop();
 
@@ -1083,12 +1096,12 @@ NS_IMETHODIMP CBrowserImpl::HandleEvent(nsIDOMEvent *aEvent)
 			}
 		}
 
-		nsCOMPtr<nsIDOMWindow> win;
+		nsCOMPtr<mozIDOMWindowProxy> win;
 		rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(win));
 		NS_ENSURE_SUCCESS(rv, rv);
 		NS_ENSURE_TRUE(win, NS_ERROR_FAILURE);
 
-		nsCOMPtr<nsPIDOMWindow> window(do_QueryInterface(win));
+		nsCOMPtr<nsPIDOMWindowOuter> window(do_QueryInterface(win));
 		NS_ENSURE_TRUE(window, NS_ERROR_FAILURE);
 		nsCOMPtr<nsPIWindowRoot> root = window->GetTopWindowRoot();
 		NS_ENSURE_TRUE(root, NS_ERROR_FAILURE);
@@ -1109,13 +1122,16 @@ NS_IMETHODIMP CBrowserImpl::HandleEvent(nsIDOMEvent *aEvent)
 
 	if (type.Equals(NS_LITERAL_STRING("mozfullscreenchange")))
 	{
-		nsCOMPtr<nsIDOMWindow> dom;
+		nsCOMPtr<mozIDOMWindowProxy> dom;
 		nsresult rv = mWebBrowser->GetContentDOMWindow(getter_AddRefs(dom));
 		NS_ENSURE_SUCCESS(rv, rv);
 
-		nsCOMPtr<nsIDOMDocument> document;
-		rv = dom->GetDocument(getter_AddRefs(document));
-		NS_ENSURE_SUCCESS(rv, rv);		
+		nsCOMPtr<nsPIDOMWindowOuter> piWin(do_QueryInterface(dom));
+		if (!piWin) return NS_OK;
+		nsIDocShell* docShell = piWin->GetDocShell();
+		if (!docShell) return NS_OK;
+
+		nsCOMPtr<nsIDOMDocument> document = do_GetInterface(docShell);
 		if (!document) return NS_OK;		
 
 		bool fullscreen;

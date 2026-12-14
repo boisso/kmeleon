@@ -11,7 +11,7 @@ class CSaveAsHandler : public nsIWebProgressListener
 {
 public:
 	CSaveAsHandler(nsIWebBrowserPersist* aPersist, nsIURI* aURL, nsIDOMDocument* aDocument,nsISupports* aDescriptor, nsIURI* aReferrer);
-	virtual ~CSaveAsHandler();
+
 	NS_DECL_ISUPPORTS
 	NS_DECL_NSIWEBPROGRESSLISTENER
 	NS_IMETHOD Save(const char* contentType, const char* disposition = NULL);
@@ -19,6 +19,7 @@ public:
 	void SetTempFile(nsIFile* aFile) { mFile = aFile; } 
 
 protected:
+	virtual ~CSaveAsHandler();
 	nsIWebBrowserPersist* mPersist; 
 	nsCOMPtr<nsISupports> mDescriptor;
 	nsCOMPtr<nsIFile> mFile;

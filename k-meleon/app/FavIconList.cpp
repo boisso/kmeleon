@@ -35,6 +35,50 @@ Bug:	Changing skin need to delete the iconcache.
 
 #include "nsIFaviconService.h"
 #include "mozIAsyncFavicons.h"
+#include "nsThreadUtils.h"
+#include "nsTArray.h"
+#include "mozilla/RefPtr.h"
+
+// The favicon service API is now asynchronous (mozIAsyncFavicons). The result
+// callback is always delivered back on the main thread, so to preserve
+// K-Meleon's synchronous icon handling we pump the current thread's event
+// queue until the callback fires.
+class SyncFaviconCallback : public nsIFaviconDataCallback
+{
+public:
+	NS_DECL_ISUPPORTS
+
+	nsCOMPtr<nsIURI> mFaviconURI;
+	nsCString mMimeType;
+	nsTArray<uint8_t> mData;
+	bool mDone;
+
+	SyncFaviconCallback() : mDone(false) {}
+
+	NS_IMETHOD OnComplete(nsIURI* aFaviconURI, uint32_t aDataLen,
+	                      const uint8_t* aData, const nsACString& aMimeType) override
+	{
+		mFaviconURI = aFaviconURI;
+		mMimeType = aMimeType;
+		if (aDataLen && aData)
+			mData.AppendElements(aData, aDataLen);
+		mDone = true;
+		return NS_OK;
+	}
+
+protected:
+	virtual ~SyncFaviconCallback() {}
+};
+
+NS_IMPL_ISUPPORTS(SyncFaviconCallback, nsIFaviconDataCallback)
+
+static void PumpUntilFaviconDone(SyncFaviconCallback* aCb)
+{
+	while (!aCb->mDone) {
+		if (!NS_ProcessNextEvent(nullptr, true))
+			break;
+	}
+}
 
 using namespace mozilla::gfx;
 
@@ -67,7 +111,7 @@ NS_IMETHODIMP iconCallback::OnComplete(nsIURI *aFaviconURI, uint32_t aDataLen, c
 		mPageURI->Clone(getter_AddRefs(hostUri));
 		hostUri->SetPath(NS_LITERAL_CSTRING(""));
 		nsCOMPtr<mozIAsyncFavicons> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
-		fis->SetAndFetchFaviconForPage(hostUri, aFaviconURI, false, nsIFaviconService::FAVICON_LOAD_NON_PRIVATE, nullptr);
+		fis->SetAndFetchFaviconForPage(hostUri, aFaviconURI, false, nsIFaviconService::FAVICON_LOAD_NON_PRIVATE, nullptr, nullptr, nullptr);
 	}
 
 	/*
@@ -293,12 +337,15 @@ int CFavIconList::AddIcon(const char* uri, KmImage* img, const char* pageUri)
 
 bool CFavIconList::GetFaviconForPage(nsIURI* aPageURI, nsIURI** _retval)
 {
-	nsCOMPtr<nsIFaviconService> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
+	nsCOMPtr<mozIAsyncFavicons> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
 	if (!fis) return false;
 
-	nsCOMPtr<nsIURI> faviconURI;
-	nsresult rv = fis->GetFaviconForPage(aPageURI, getter_AddRefs(faviconURI));
-	if (NS_FAILED(rv)) faviconURI = aPageURI;
+	RefPtr<SyncFaviconCallback> cb = new SyncFaviconCallback();
+	nsresult rv = fis->GetFaviconURLForPage(aPageURI, cb);
+	if (NS_SUCCEEDED(rv)) PumpUntilFaviconDone(cb);
+
+	nsCOMPtr<nsIURI> faviconURI = cb->mFaviconURI;
+	if (NS_FAILED(rv) || !faviconURI) faviconURI = aPageURI;
 
 	NS_IF_ADDREF(*_retval = faviconURI);
 	return true;
@@ -308,7 +355,7 @@ int CFavIconList::GetIconForPage(const TCHAR* aUrl)
 {
 	int index = GetDefaultIcon();
 
-	nsCOMPtr<nsIFaviconService> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
+	nsCOMPtr<mozIAsyncFavicons> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
 	if (!fis) return index;
 
 	nsCOMPtr<nsIURI> URI;
@@ -316,24 +363,25 @@ int CFavIconList::GetIconForPage(const TCHAR* aUrl)
 	nsresult rv = NewURI(getter_AddRefs(URI), spec);
 	if (NS_FAILED(rv)||!URI) return index;
 
-	nsCOMPtr<nsIURI> faviconURI;
-	rv = fis->GetFaviconForPage(URI, getter_AddRefs(faviconURI));
-	if (NS_FAILED(rv)) faviconURI = URI;
+	RefPtr<SyncFaviconCallback> cb = new SyncFaviconCallback();
+	rv = fis->GetFaviconURLForPage(URI, cb);
+	if (NS_SUCCEEDED(rv)) PumpUntilFaviconDone(cb);
+	nsCOMPtr<nsIURI> faviconURI = cb->mFaviconURI;
+	if (NS_FAILED(rv) || !faviconURI) faviconURI = URI;
 	//NS_ENSURE_SUCCESS(rv, index);
 
 	faviconURI->GetSpec(spec);
 	if (m_urlMap.Lookup(NSCStringToCString(spec), index))
 		return index + m_iOffset;
 
-	uint32_t dataLen = 0;
-	uint8_t* data = 0;
-	nsCString mime;
-	rv = fis->GetFaviconData(faviconURI, mime, &dataLen, &data);
-	if (!NS_SUCCEEDED(rv) || !dataLen)
+	RefPtr<SyncFaviconCallback> cbData = new SyncFaviconCallback();
+	rv = fis->GetFaviconDataForPage(URI, cbData);
+	if (NS_SUCCEEDED(rv)) PumpUntilFaviconDone(cbData);
+	if (!NS_SUCCEEDED(rv) || !cbData->mData.Length())
 		return index;//AddIcon(spec.get(), NULL, nullptr);	
 
 	CComPtr<IStream> stream;
-	stream.Attach(SHCreateMemStream(data, dataLen));
+	stream.Attach(SHCreateMemStream(cbData->mData.Elements(), cbData->mData.Length()));
 	KmImage img;
 	img.Load(stream);
 	return AddIcon(spec.get(), &img, nullptr);	
@@ -350,10 +398,10 @@ int CFavIconList::GetIcon(nsIURI *aURI, nsIURI* aPageURI, BOOL download)
 	USES_CONVERSION;
 
 	if (download) {
-		nsCOMPtr<iconCallback> ic = new iconCallback(this, aURI, aPageURI);
+		nsCOMPtr<nsIFaviconDataCallback> ic = new iconCallback(this, aURI, aPageURI);
 		nsCOMPtr<mozIAsyncFavicons> afis = GetIconService();
 		if (!afis) return FALSE;
-		nsresult rv = afis->SetAndFetchFaviconForPage(aPageURI, aURI, false, nsIFaviconService::FAVICON_LOAD_NON_PRIVATE, ic);
+		nsresult rv = afis->SetAndFetchFaviconForPage(aPageURI, aURI, false, nsIFaviconService::FAVICON_LOAD_NON_PRIVATE, ic, nullptr, nullptr);
 	}
 
 	if (m_urlMap.Lookup(A2CT(nsUri.get()), index)) {
@@ -450,24 +498,27 @@ protected:
 
 int CFavIconList::GetFavIcon(nsIURI* iconURI)
 {
-	nsCOMPtr<nsIFaviconService> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
+	nsCOMPtr<mozIAsyncFavicons> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
 	if (!fis) return 0;
 
-	nsCOMPtr<nsIURI> faviconURI;
-	if (NS_SUCCEEDED(fis->GetFaviconForPage(iconURI, getter_AddRefs(faviconURI))))
-		iconURI = faviconURI;
+	nsCOMPtr<nsIURI> pageURI = iconURI;
 
-	uint32_t dataLen = 0;
-	uint8_t* data = 0;
-	nsCString mime;
+	RefPtr<SyncFaviconCallback> cb = new SyncFaviconCallback();
+	if (NS_SUCCEEDED(fis->GetFaviconURLForPage(pageURI, cb)))
+		PumpUntilFaviconDone(cb);
+	if (cb->mFaviconURI) iconURI = cb->mFaviconURI;
+
 	nsCString spec;
 	iconURI->GetSpec(spec);
-	nsresult rv = fis->GetFaviconData(iconURI, mime, &dataLen, &data);
-	if (!NS_SUCCEEDED(rv) || !dataLen)
+	nsCString mime;
+	RefPtr<SyncFaviconCallback> cbData = new SyncFaviconCallback();
+	nsresult rv = fis->GetFaviconDataForPage(pageURI, cbData);
+	if (NS_SUCCEEDED(rv)) PumpUntilFaviconDone(cbData);
+	if (!NS_SUCCEEDED(rv) || !cbData->mData.Length())
 		return GetDefaultIcon();//AddIcon(spec.get(), NULL, nullptr);	
 
 	CComPtr<IStream> stream;
-	stream.Attach(SHCreateMemStream(data, dataLen));
+	stream.Attach(SHCreateMemStream(cbData->mData.Elements(), cbData->mData.Length()));
 	KmImage img;
 	img.Load(stream);
 	return AddIcon(spec.get(), &img, nullptr);

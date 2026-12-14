@@ -88,7 +88,7 @@ BOOL Init()
 	return NS_SUCCEEDED(rv) ? TRUE : FALSE;
 }
 
-static nsCOMPtr<CJSBridge> gJSB = nullptr;
+static nsCOMPtr<nsIJSBridge> gJSB = nullptr;
 
 BOOL Quit()
 {
@@ -120,9 +120,9 @@ CJSBridge* getJSB() {
 		rv = servMan->GetServiceByContractID("@kmeleon/jsbridge;1",  NS_GET_IID(nsIJSBridge), getter_AddRefs(jsb));
 		NS_ENSURE_SUCCESS(rv, nullptr);
 
-		gJSB = reinterpret_cast<CJSBridge*>(jsb.get());
+		gJSB = jsb;
 	}
-	return gJSB;
+	return static_cast<CJSBridge*>(gJSB.get());
 }
 
 void Create(HWND hWnd)

@@ -35,14 +35,16 @@ public:
     // ctor/dtor
     CTooltipTextProvider() {
     }
-    virtual ~CTooltipTextProvider() {
-    }
 
     // This class implements the nsISupports interface functions.
     NS_DECL_ISUPPORTS
 
     // This class implements the nsITooltipTextProvider interface functions.
     NS_DECL_NSITOOLTIPTEXTPROVIDER
+
+protected:
+    virtual ~CTooltipTextProvider() {
+    }
 
 }; // CTooltipTextProvider
 

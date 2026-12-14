@@ -97,8 +97,41 @@ NS_IMETHODIMP KmAppInfo::GetAppBuildID(nsACString & aAppBuildID)
 
 NS_IMETHODIMP KmAppInfo::GetProcessID(uint32_t *aProcessID)
 {
-	aProcessID = 0;
+	NS_ENSURE_ARG_POINTER(aProcessID);
+	*aProcessID = (uint32_t)::GetCurrentProcessId();
 	return NS_OK;
+}
+
+/* readonly attribute uint64_t uniqueProcessID; */
+NS_IMETHODIMP KmAppInfo::GetUniqueProcessID(uint64_t *aUniqueProcessID)
+{
+	NS_ENSURE_ARG_POINTER(aUniqueProcessID);
+	*aUniqueProcessID = (uint64_t)::GetCurrentProcessId();
+	return NS_OK;
+}
+
+/* readonly attribute boolean isReleaseOrBeta; */
+NS_IMETHODIMP KmAppInfo::GetIsReleaseOrBeta(bool *aIsReleaseOrBeta)
+{
+	NS_ENSURE_ARG_POINTER(aIsReleaseOrBeta);
+	*aIsReleaseOrBeta = true;
+	return NS_OK;
+}
+
+/* readonly attribute boolean windowsDLLBlocklistStatus; */
+NS_IMETHODIMP KmAppInfo::GetWindowsDLLBlocklistStatus(bool *aWindowsDLLBlocklistStatus)
+{
+	NS_ENSURE_ARG_POINTER(aWindowsDLLBlocklistStatus);
+	// The app itself never enables the Windows DLL blocklist for the
+	// embedding executable, so report that it is not active.
+	*aWindowsDLLBlocklistStatus = false;
+	return NS_OK;
+}
+
+/* void createInstanceWithProfile (in nsIToolkitProfile aProfile); */
+NS_IMETHODIMP KmAppInfo::CreateInstanceWithProfile(nsIToolkitProfile *aProfile)
+{
+	return NS_ERROR_NOT_IMPLEMENTED;
 }
 
 /* readonly attribute ACString platformVersion; */
@@ -266,13 +299,6 @@ NS_IMETHODIMP KmAppInfo::GetLastRunCrashID(nsAString & aLastRunCrashID)
 	return NS_ERROR_NOT_IMPLEMENTED;
 }
 
-NS_IMETHODIMP KmAppInfo::GetBrowserTabsRemoteAutostart(bool *aBrowserTabsRemote)
-{
-	*aBrowserTabsRemote = false;
-	return NS_OK;
-}
-
-/* readonly attribute boolean accessibilityEnabled; */
 NS_IMETHODIMP KmAppInfo::GetAccessibilityEnabled(bool *aAccessibilityEnabled)
 {
 	*aAccessibilityEnabled = false;
@@ -292,17 +318,6 @@ NS_IMETHODIMP KmAppInfo::GetDistributionID(nsACString & aDistributionID)
 NS_IMETHODIMP KmAppInfo::GetIsOfficial(bool *)
 {
 	return NS_ERROR_NOT_IMPLEMENTED;
-}
-
-/* readonly attribute boolean isReleaseBuild; */
-NS_IMETHODIMP KmAppInfo::GetIsReleaseBuild(bool *aIsReleaseBuild)
-{
-#ifdef _DEBUG
-	*aIsReleaseBuild = false;
-#else
-	*aIsReleaseBuild = true;
-#endif
-	return NS_OK;
 }
 
 /* readonly attribute boolean isOfficialBranding; */
@@ -436,12 +451,6 @@ NS_IMETHODIMP KmAppInfo::SetInterrupted(bool aInterrupted)
 {
 	mInterrupted = aInterrupted;
 	return NS_OK;    
-}
-
-NS_IMETHODIMP KmAppInfo::GetMultiprocessBlockPolicy(uint32_t* aResult)
-{
-	*aResult = 7; // kE10sDisabledForAddons = 7
-	return NS_OK;
 }
 
 /*

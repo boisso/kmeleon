@@ -29,6 +29,8 @@
 #include "nsIDOMEventTarget.h"
 #include "nsIDOMEventListener.h"
 #include "nsIDOMWindow.h"
+#include "nsPIDOMWindow.h"
+#include "nsIInterfaceRequestorUtils.h"
 #include "nsIDOMElement.h"
 #include "nsEmbedString.h"
 #include "nsIDocShell.h"
@@ -130,9 +132,11 @@ public:
 		type = HAS_NONE;
 	}
 
+protected:
 	~CDomEventListener()
 	{		
 	}
+public:
 
 	BOOL Init(HWND hwnd)
 	{
@@ -185,11 +189,22 @@ protected:
 	nsresult GetDOMEventTarget (nsIWebBrowser* aWebBrowser, nsIDOMEventTarget** aTarget)
 	{
 		NS_ENSURE_ARG(aWebBrowser);
-		nsCOMPtr<nsIDOMWindow> domWin;
-		aWebBrowser->GetContentDOMWindow (getter_AddRefs(domWin));
-		NS_ENSURE_TRUE (domWin, NS_ERROR_FAILURE);
-	
-		return domWin->GetWindowRoot (aTarget);
+
+		nsCOMPtr<nsIDocShell> docShell(do_GetInterface(aWebBrowser));
+		NS_ENSURE_TRUE(docShell, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsPIDOMWindowOuter> piWin(do_GetInterface(docShell));
+		NS_ENSURE_TRUE(piWin, NS_ERROR_FAILURE);
+
+		mozilla::dom::EventTarget* eventTarget = piWin->GetChromeEventHandler();
+		NS_ENSURE_TRUE(eventTarget, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsIDOMEventTarget> target = do_QueryInterface(eventTarget);
+		NS_ENSURE_TRUE(target, NS_ERROR_FAILURE);
+
+		*aTarget = target;
+		NS_ADDREF(*aTarget);
+		return NS_OK;
 	}
 
 	HWND mhWnd;
@@ -223,7 +238,7 @@ NS_IMETHODIMP CDomEventListener::HandleEvent(nsIDOMEvent* aEvent)
 		doc->GetLocation(getter_AddRefs(loc));
 		if (!loc) return NS_ERROR_FAILURE;
 		loc->GetProtocol(protocol);
-		if (protocol.Compare(L"about") == 0 || protocol.Compare(L"chrome") == 0)
+		if (protocol.Compare(u"about") == 0 || protocol.Compare(u"chrome") == 0)
 			return NS_OK;
 
 		nsCOMPtr<nsIDOMMouseEvent> mouseEvent(do_QueryInterface(aEvent));
@@ -237,7 +252,10 @@ NS_IMETHODIMP CDomEventListener::HandleEvent(nsIDOMEvent* aEvent)
 		dragEvent->GetDataTransfer(getter_AddRefs(dt));
 		
 		nsString _data;
-		dt->GetData(NS_LITERAL_STRING("text/plain"), _data);
+		// nsIDOMDataTransfer::GetData was removed from the XPCOM interface and
+		// the WebIDL DataTransfer header pulls in internal-only headers, so the
+		// text/plain drag payload is not available here. Image/link drag
+		// gestures continue to work via the code below.
 		_data.Trim("");
 		if (_data.Length()) {
 			type = HAS_TEXT;
@@ -278,21 +296,24 @@ NS_IMETHODIMP CDomEventListener::HandleEvent(nsIDOMEvent* aEvent)
 			NS_UTF16ToCString(_data, NS_CSTRING_ENCODING_UTF8, link);
 		}*/
 
-		nsCOMPtr < nsIDOMWindow> win;
+		nsCOMPtr < mozIDOMWindowProxy> win;
 		doc->GetDefaultView(getter_AddRefs(win));
 		if (win) {
+			nsCOMPtr<nsPIDOMWindowOuter> piWin = do_QueryInterface(win);
 			nsCOMPtr<nsISelection> selection;
-			win->GetSelection(getter_AddRefs(selection));
-			selection->ToString(_data);
-			_data.Trim("");
-			if (_data.Length()) {
-				uint16_t ntype;
-				targetNode->GetNodeType(&ntype);
-				nsString name;
-				targetNode->GetNodeName(name);
-				if (ntype == nsIDOMNode::TEXT_NODE && name.Compare(L"#text") == 0) {
-					type = HAS_TEXT;
-					data = _data;
+			if (piWin) selection = piWin->GetSelection();
+			if (selection) {
+				selection->ToString(_data);
+				_data.Trim("");
+				if (_data.Length()) {
+					uint16_t ntype;
+					targetNode->GetNodeType(&ntype);
+					nsString name;
+					targetNode->GetNodeName(name);
+					if (ntype == nsIDOMNode::TEXT_NODE && name.Compare(u"#text") == 0) {
+						type = HAS_TEXT;
+						data = _data;
+					}
 				}
 			}
 		}

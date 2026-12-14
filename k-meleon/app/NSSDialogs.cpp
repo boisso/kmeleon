@@ -36,7 +36,7 @@
 #include "nsIMutableArray.h"
 
 
-extern CWnd* CWndForDOMWindow(nsIDOMWindow *aWindow);
+extern CWnd* CWndForDOMWindow(mozIDOMWindowProxy *aWindow);
 
 NS_DEFINE_CID (kX509CertCID, NS_IX509CERT_IID);
 NS_DEFINE_CID (kASN1ObjectCID, NS_IASN1OBJECT_IID);
@@ -71,7 +71,7 @@ NS_IMETHODIMP CNSSDialogs::ConfirmDownloadCACert(nsIInterfaceRequestor *ctx, nsI
 
 	msg2.Format(IDS_newCAMessage1, sCName);
 
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (ctx);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (ctx);
     CDownloadCertDialog dlg(CWndForDOMWindow(parent), msg2, ctx, cert);
 	
 	*_retval = (dlg.DoModal() == IDOK);
@@ -90,7 +90,7 @@ NS_IMETHODIMP CNSSDialogs::NotifyCACertExists(nsIInterfaceRequestor *ctx)
 {
 	// chrome://pippki/content/cacertexists.xul
 /*
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (ctx);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (ctx);
 	CString msg;
 
 	
@@ -112,7 +112,7 @@ NS_IMETHODIMP CNSSDialogs::NotifyCACertExists(nsIInterfaceRequestor *ctx)
 NS_IMETHODIMP CNSSDialogs::SetPKCS12FilePassword(nsIInterfaceRequestor *ctx, nsAString & password, bool *_retval)
 {
 	//chrome://pippki/content/setp12password.xul
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (ctx);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (ctx);
 	CSetPKCS12FilePasswordDialog dlg(CWndForDOMWindow(parent));
 	if (dlg.DoModal() == IDOK)
 	{
@@ -131,7 +131,7 @@ NS_IMETHODIMP CNSSDialogs::GetPKCS12FilePassword(nsIInterfaceRequestor *ctx, nsA
 {
 	//chrome://pippki/content/getp12password.xul
 
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (ctx);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (ctx);
 	CGetPKCS12FilePasswordDialog dlg(CWndForDOMWindow(parent));
 	*_retval = (dlg.DoModal() == IDOK);
 	if (*_retval)
@@ -176,12 +176,10 @@ NS_IMETHODIMP CNSSDialogs::ViewCert(nsIInterfaceRequestor *ctx, nsIX509Cert *cer
 	// chrome://pippki/content/certViewer.xul
 	USES_CONVERSION;
 
-	PRUint32 verifyState, count;
-	PRUnichar ** usageList;
 	CString state;
 	nsString value;
 
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (ctx);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (ctx);
 	CWnd* wnd = CWndForDOMWindow(parent);
 	if (wnd)
 		wnd = wnd->GetLastActivePopup();
@@ -193,41 +191,16 @@ NS_IMETHODIMP CNSSDialogs::ViewCert(nsIInterfaceRequestor *ctx, nsIX509Cert *cer
 	cert->GetChain (getter_AddRefs(certChain));
 	CViewCertDetailsPage viewCertDetails(certChain);
 
-	nsresult rv = cert->GetUsagesArray (FALSE, &verifyState, &count, &usageList);
-	if (NS_FAILED(rv)) return rv;
+	// nsIX509Cert::GetUsagesArray and the CERT_*/VERIFIED_* result enums were
+	// removed from the modern API; expose the key usages string instead.
+	nsString keyUsages;
+	cert->GetKeyUsages(keyUsages);
 
-	switch (verifyState)
-	{
-		case nsIX509Cert::VERIFIED_OK:
-			state.LoadString(IDS_CERT_VERIFIED_OK);
-			break;
-		case nsIX509Cert::CERT_REVOKED:
-			state.LoadString(IDS_CERT_REVOKED);
-			break;
-		case nsIX509Cert::CERT_EXPIRED:
-			state.LoadString(IDS_CERT_EXPIRED);
-			break;
-		case nsIX509Cert::CERT_NOT_TRUSTED:
-			state.LoadString(IDS_CERT_NOT_TRUSTED);
-			break;
-		case nsIX509Cert::ISSUER_NOT_TRUSTED:
-			state.LoadString(IDS_CERT_ISSUER_NOT_TRUSTED);
-			break;
-		case nsIX509Cert::ISSUER_UNKNOWN:
-			state.LoadString(IDS_CERT_ISSUER_UNKNOWN);
-			break;
-		case nsIX509Cert::INVALID_CA:
-			state.LoadString(IDS_CERT_INVALID_CA);
-			break;
-		default:
-			state.LoadString(IDS_CERT_NOT_VERIFIED_UNKNOWN);
-	}
-
+	state.LoadString(IDS_CERT_NOT_VERIFIED_UNKNOWN);
 	viewCertGeneral.m_csVerified = state;
 
-	if (count>0)
-		for (UINT i=0; i<count; i++)
-			viewCertGeneral.m_csUsage += W2CT(usageList[i]) + CString(_T("\r\n"));
+	if (!keyUsages.IsEmpty())
+		viewCertGeneral.m_csUsage = W2CT(keyUsages.get());
 	
 	cert->GetCommonName(value);
 	viewCertGeneral.m_csCN = W2CT(value.get());
@@ -294,7 +267,7 @@ NS_IMETHODIMP CNSSDialogs::ConfirmUnknownIssuer(nsIInterfaceRequestor *socketInf
 	csQuestion.Format(IDS_NEWSERVER_QUESTION, sCName);
 	csReason3.Format(IDS_NEWSERVER_REASON3, sCName);
 	
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (socketInfo);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (socketInfo);
     CNewServerDialog dlg(CWndForDOMWindow(parent), csIntro, csReason3, csQuestion, socketInfo, cert);
 	
 	if (dlg.DoModal() == IDOK)
@@ -334,7 +307,7 @@ NS_IMETHODIMP CNSSDialogs::ConfirmMismatchDomain(nsIInterfaceRequestor *socketIn
 	msg1.Format(IDS_mismatchDomainMsg1, sTUrl, NSStringToCString(commonName));
 	msg2.Format(IDS_mismatchDomainMsg2, sTUrl);
 	
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (socketInfo);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (socketInfo);
 	CDomainMismatchDialog dlg(CWndForDOMWindow(parent), msg1, msg2, socketInfo, cert);
 
 	*_retval = (dlg.DoModal() == IDOK);
@@ -389,7 +362,7 @@ NS_IMETHODIMP CNSSDialogs::ConfirmCertExpired(nsIInterfaceRequestor *socketInfo,
   _tcsftime (fDate, sizeof(fDate), _T("%a %d %b %Y"), _localtime64 (&t));
   ctime.Format(IDS_CORRECT_COMPUTER_TIME, fDate);
   
-  nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (socketInfo);
+  nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (socketInfo);
   CConfirmCertExpiredDialog dlg(CWndForDOMWindow(parent), msg, title, ctime, socketInfo, cert);
   
   *_retval = (dlg.DoModal() == IDOK);
@@ -414,7 +387,7 @@ NS_IMETHODIMP CNSSDialogs::NotifyCrlNextupdate(nsIInterfaceRequestor *socketInfo
 	msg1.Format(IDS_crlNextUpdateMsg1, sTUrl);
 	msg2.Format(IDS_crlNextUpdateMsg2, sCName);
 	
-	nsCOMPtr<nsIDOMWindow> parent = do_GetInterface (socketInfo);
+	nsCOMPtr<mozIDOMWindowProxy> parent = do_GetInterface (socketInfo);
 /*	CServerCrlNextupdateDialog dlg(CWndForDOMWindow(parent), msg1, msg2);
 	dlg.DoModal();*/
 	

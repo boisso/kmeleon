@@ -77,6 +77,7 @@
 #include "nsICommandLineRunner.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsDirectoryServiceUtils.h"
+#include "nsILoginManager.h"
 #include <locale.h>
 
 static UINT WM_POSTEVENT = RegisterWindowMessage(_T("XPCOM_PostEvent"));
@@ -496,11 +497,11 @@ BOOL CMfcEmbedApp::InitEmbedding(const char* profile)
 
 	// Set app directory
 	nsCOMPtr<nsIFile> mreAppDir;
-	rv = NS_NewLocalFile(nsDependentString(theApp.GetFolder(RootFolder)), TRUE, getter_AddRefs(mreAppDir));
+	rv = NS_NewLocalFile(CStringToNSString(theApp.GetFolder(RootFolder)), TRUE, getter_AddRefs(mreAppDir));
 	NS_ASSERTION(NS_SUCCEEDED(rv), "failed to create mreAppDir file");
 
 	nsCOMPtr<nsIFile> appSubdir;
-	rv = NS_NewLocalFile(nsDependentString(theApp.GetFolder(AppFolder)), TRUE, getter_AddRefs(appSubdir));
+	rv = NS_NewLocalFile(CStringToNSString(theApp.GetFolder(AppFolder)), TRUE, getter_AddRefs(appSubdir));
 	NS_ASSERTION(NS_SUCCEEDED(rv), "failed to create appSubdir file");
 
 	// Set Profile
@@ -544,7 +545,7 @@ BOOL CMfcEmbedApp::InitEmbedding(const char* profile)
 				ffd.cFileName[0]!='.') {
 					nsCOMPtr<nsIFile> mFile;
 					NS_NewLocalFile(CStringToNSString(localesFolder + ffd.cFileName + _T("\\") + ffd.cFileName + _T(".manifest")), false, getter_AddRefs(mFile));
-					XRE_AddManifestLocation(NS_COMPONENT_LOCATION, mFile);
+					XRE_AddManifestLocation(NS_APP_LOCATION, mFile);
 			}
 		} while ( FindNextFile(hFind, &ffd) );
 		FindClose(hFind);
@@ -556,6 +557,20 @@ BOOL CMfcEmbedApp::InitEmbedding(const char* profile)
 	if (appStartup) {
 		appStartup->CreateHiddenWindow();
 	}
+
+	// The login manager is a JS component that registers the global
+	// "earlyformsubmit" observer which drives password autofill and the
+	// save-password prompt. In a bare nsWebBrowser embed nothing requests
+	// @mozilla.org/login-manager;1 on its own -- the form fill controller
+	// only asks for the password autocomplete search once a username field
+	// is focused, and K-Meleon's own password dialogs do so on demand --
+	// so the observer would otherwise never be registered and submitting a
+	// login form would do nothing. Request it once the profile is available.
+	nsresult rvLogin = NS_OK;
+	nsCOMPtr<nsILoginManager> loginManager = do_GetService(NS_LOGINMANAGER_CONTRACTID, &rvLogin);
+
+	if (!loginManager)
+		TRACE(traceAppMsg, 0, "Warning: login manager unavailable; password autofill and save prompts will not work.\n");
 	
 	NS_LogTerm();
 
@@ -1468,11 +1483,44 @@ nsresult CMfcEmbedApp::InitializeWindowCreator() {
 //  CMfcEmbedApp : nsISupports
 // ---------------------------------------------------------------------------
 
-#ifdef XPCOM_GLUE
-NS_IMPL_ISUPPORTS(CMfcEmbedApp, nsIObserver, nsIWindowCreator, nsISupportsWeakReference);
-#else
-NS_IMPL_THREADSAFE_ISUPPORTS(CMfcEmbedApp, nsIObserver, nsIWindowCreator, nsISupportsWeakReference);
-#endif
+// CMfcEmbedApp is the process-global MFC application object (CMfcEmbedApp theApp).
+// It lives for the whole process lifetime, so refcounting is nominal: it is
+// never freed via Release(). Use a manual nsISupports implementation instead of
+// NS_IMPL_ISUPPORTS, which requires a non-public destructor and thus cannot be
+// used for a global/static object.
+
+NS_IMETHODIMP CMfcEmbedApp::QueryInterface(REFNSIID aIID, void** aInstancePtr)
+{
+	if (!aInstancePtr)
+		return NS_ERROR_NULL_POINTER;
+
+	*aInstancePtr = nullptr;
+
+	if (aIID.Equals(NS_GET_IID(nsISupports))) {
+		*aInstancePtr = static_cast<nsIObserver*>(this);
+	} else if (aIID.Equals(NS_GET_IID(nsIObserver))) {
+		*aInstancePtr = static_cast<nsIObserver*>(this);
+	} else if (aIID.Equals(NS_GET_IID(nsIWindowCreator))) {
+		*aInstancePtr = static_cast<nsIWindowCreator*>(this);
+	} else if (aIID.Equals(NS_GET_IID(nsISupportsWeakReference))) {
+		*aInstancePtr = static_cast<nsISupportsWeakReference*>(this);
+	} else {
+		return NS_NOINTERFACE;
+	}
+
+	AddRef();
+	return NS_OK;
+}
+
+NS_IMETHODIMP_(MozExternalRefCountType) CMfcEmbedApp::AddRef()
+{
+	return 2;
+}
+
+NS_IMETHODIMP_(MozExternalRefCountType) CMfcEmbedApp::Release()
+{
+	return 1;
+}
 
 // ---------------------------------------------------------------------------
 //  CMfcEmbedApp : nsIObserver
@@ -1770,17 +1818,17 @@ void CMfcEmbedApp::CheckProfileVersion()
 										nsCOMPtr<nsIRDFResource> resource2;
 										rdfSvc->GetResource(NS_LITERAL_CSTRING("NC:value"), getter_AddRefs(resource2));
 										nsCOMPtr<nsIRDFLiteral> _literal;
-										rdfSvc->GetLiteral(L"application/k-skin", getter_AddRefs(_literal));
+										rdfSvc->GetLiteral(u"application/k-skin", getter_AddRefs(_literal));
 										dataSource->Assert(resource, resource2, _literal, true);
 
 										//rdfSvc->GetResource(NS_LITERAL_CSTRING("urn:mimetype:application/k-skin"), getter_AddRefs(resource));
 										rdfSvc->GetResource(NS_LITERAL_CSTRING("NC:fileExtensions"), getter_AddRefs(resource2));
-										rdfSvc->GetLiteral(L"kms", getter_AddRefs(_literal));
+										rdfSvc->GetLiteral(u"kms", getter_AddRefs(_literal));
 										dataSource->Assert(resource, resource2, _literal, true);
 
 										//rdfSvc->GetResource(NS_LITERAL_CSTRING("urn:mimetype:application/k-skin"), getter_AddRefs(resource));
 										rdfSvc->GetResource(NS_LITERAL_CSTRING("NC:description"), getter_AddRefs(resource2));
-										rdfSvc->GetLiteral(L"K-Meleon Skin", getter_AddRefs(_literal));
+										rdfSvc->GetLiteral(u"K-Meleon Skin", getter_AddRefs(_literal));
 										dataSource->Assert(resource, resource2, _literal, true);				
 
 										nsCOMPtr<nsIRDFRemoteDataSource> rds = do_QueryInterface(dataSource);

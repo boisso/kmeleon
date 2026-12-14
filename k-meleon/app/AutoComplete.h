@@ -40,12 +40,12 @@ class CACListener :  public nsIAutoCompleteObserver
 		m_data = data;
 	}
 
-	CACListener::~CACListener() {
-	}
-
 	static void AutoCompleteStop();
 	static void AutoComplete(const CString& aSearchString, AutoCompleteCallback callback, void* data);
 protected:
+
+	CACListener::~CACListener() {
+	}
 
 	PRBool AddEltToList(nsISupports* aElement);
 	nsCOMPtr<nsIAutoCompleteResult> m_oldResult;
@@ -97,7 +97,7 @@ void CACListener::AutoCompleteStop()
 	nsCOMPtr<nsIAutoCompleteSearch> autoComplete = do_GetService("@mozilla.org/autocomplete/search;1?name=history", &rv);
 	NS_ENSURE_TRUE(autoComplete, );
 	autoComplete->StopSearch();
-	previousSearch = L"";
+	previousSearch.Truncate();
 }
 
 void CACListener::AutoComplete(const CString& aSearchString, AutoCompleteCallback callback, void* data)

@@ -24,6 +24,8 @@
 
 #include "nsIPermission.h"
 #include "nsIPermissionManager.h"
+#include "nsIPrincipal.h"
+#include "nsIURI.h"
 #include "nsISimpleEnumerator.h"
 
 extern nsresult NewURI(nsIURI **result, const nsACString &spec);
@@ -42,7 +44,14 @@ public:
 
 	CPermission(nsIPermission* permission)
 	{
-		permission->GetHost(m_host);
+		// nsIPermission::GetHost was removed; resolve the host via the principal's URI.
+		nsCOMPtr<nsIPrincipal> principal;
+		if (NS_SUCCEEDED(permission->GetPrincipal(getter_AddRefs(principal))) && principal)
+		{
+			nsCOMPtr<nsIURI> uri;
+			if (NS_SUCCEEDED(principal->GetURI(getter_AddRefs(uri))) && uri)
+				uri->GetHost(m_host);
+		}
 
 		PRUint32 cap;
 		permission->GetCapability(&cap);

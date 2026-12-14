@@ -47,7 +47,6 @@ char **pHistUrl;
 kmeleonDocInfo kDocInfo;
 kmeleonPointInfo gPointInfo;
 
-
 //CBrowserFrame* pBrowserFrame = NULL;
 //CBrowserView* pBrowserView = NULL;
 
@@ -196,26 +195,26 @@ CPlugins::~CPlugins()
    if (SessionSize) {
      for (int i=0; i<SessionSize; i++) {
        if (pHistory && pHistory[i])
-         delete pHistory[i];
+         delete [] pHistory[i];
        if (pHistUrl && pHistUrl[i])
-          delete pHistUrl[i];
+          free(pHistUrl[i]);
      }
    }
    if (pHistory)
-      delete pHistory;
+      delete [] pHistory;
    if (pHistUrl)
-      delete pHistUrl;
+      delete [] pHistUrl;
    pHistory = NULL;
    pHistUrl = NULL;
 
    if (kDocInfo.url)
-      delete kDocInfo.url;
+      free(kDocInfo.url);
 
    if (kDocInfo.iconurl)
-      delete kDocInfo.iconurl;
+      free(kDocInfo.iconurl);
 
    if (kDocInfo.title)
-      delete kDocInfo.title;
+      free(kDocInfo.title);
    
    UnLoadAll();
 }
@@ -368,16 +367,16 @@ kmeleonDocInfo * GetDocInfoUTF8(HWND mainWnd)
    char* doctitle = EncodeUTF8(title);
 
    if (kDocInfo.url)
-      delete kDocInfo.url;
+      free(kDocInfo.url);
    
    if (kDocInfo.iconurl) {
-      delete kDocInfo.iconurl;
+      free(kDocInfo.iconurl);
 	  kDocInfo.iconurl = nullptr;
 	  kDocInfo.idxIcon = 0;
    }
 
    if (kDocInfo.title)
-      delete kDocInfo.title;
+      free(kDocInfo.title);
 
    kDocInfo.title = doctitle;
    kDocInfo.url = docurl;
@@ -415,10 +414,10 @@ kmeleonDocInfo * GetDocInfo(HWND mainWnd)
    char* doctitle = strdup(T2A(title));
 
    if (kDocInfo.url)
-      delete kDocInfo.url;
+      free(kDocInfo.url);
    
    if (kDocInfo.title)
-      delete kDocInfo.title;
+      free(kDocInfo.title);
 
    kDocInfo.title = doctitle;
    kDocInfo.url = docurl;
@@ -561,7 +560,7 @@ int SetMozillaSessionHistory (HWND hWnd, const char **titles, const char **urls,
 	   nsString wTitle;
 	   nsDependentCString title(titles[i]);
 	   CopyUTF8toUTF16(title, wTitle);
-	   rv = newSHEntry->Create(nsuri, wTitle, nullptr, nullptr, nullptr, nsCString(""), nullptr, 0, true);
+	   rv = newSHEntry->Create(nsuri, wTitle, nullptr, nullptr, nullptr, nsCString(""), nullptr, nullptr, 0, true);
 	   if (NS_SUCCEEDED(rv)) sHInternal->AddEntry(newSHEntry, PR_TRUE);
    }
 
@@ -610,7 +609,7 @@ int GetMozillaSessionHistory (HWND hWnd, char ***titles, char ***urls, int *coun
 			pHistory[i] = NULL;
 		 }
 		 if (pHistUrl && pHistUrl[i]) {
-			delete [] pHistUrl[i];
+			free(pHistUrl[i]);
 		    pHistUrl[i] = NULL;
 		 }
       }
@@ -658,12 +657,12 @@ int GetMozillaSessionHistory (HWND hWnd, char ***titles, char ***urls, int *coun
       
       // The title is in 16-bit unicode, this converts it to 8bit (UTF)
       int len;
-      len = WideCharToMultiByte(CP_UTF8, 0, title, -1, 0, 0, NULL, NULL);
+      len = WideCharToMultiByte(CP_UTF8, 0, reinterpret_cast<const wchar_t*>(title), -1, 0, 0, NULL, NULL);
       char *s = new char[len+1];
-      len = WideCharToMultiByte(CP_UTF8, 0, title, -1, s, len, NULL, NULL);
+      len = WideCharToMultiByte(CP_UTF8, 0, reinterpret_cast<const wchar_t*>(title), -1, s, len, NULL, NULL);
       s[len] = 0;
       pHistory[i] = s;
-     nsMemory::Free(title);
+     free(title);
    }
    
    if (titles)
@@ -805,11 +804,11 @@ kmeleonPointInfo *GetInfoAtClick(HWND hWnd)
 {
    if (gPointInfo.image)
    {
-      delete gPointInfo.image;
-      delete gPointInfo.link;
-      delete gPointInfo.frame;
-      delete gPointInfo.page;
-      delete gPointInfo.linktitle;
+      free(gPointInfo.image);
+      free(gPointInfo.link);
+      free(gPointInfo.frame);
+      free(gPointInfo.page);
+      free(gPointInfo.linktitle);
    }
 	gPointInfo.image = NULL;
 	gPointInfo.link  = NULL;
@@ -1056,7 +1055,7 @@ UINT GetWindowVarUTF8(HWND hWnd, WindowVarType type, void* ret)
 			if (ret) {
 				char* utf = EncodeUTF8(url);
 				strcpy((char*)ret, utf);
-				delete utf;
+				free(utf);
 			}
 			break;
 		}
@@ -1079,7 +1078,7 @@ UINT GetWindowVarUTF8(HWND hWnd, WindowVarType type, void* ret)
 			if (ret) {
 				char* utf = EncodeUTF8(title);
 				strcpy((char*)ret, utf);
-				delete utf;
+				free(utf);
 			}
 			break;
 		}
@@ -1096,7 +1095,7 @@ UINT GetWindowVarUTF8(HWND hWnd, WindowVarType type, void* ret)
 			if (ret) {
 				char* utf = EncodeUTF8(url);
 				strcpy((char*)ret, utf);
-				delete utf;
+				free(utf);
 			}
 			break;
 		}
@@ -1138,7 +1137,7 @@ UINT GetWindowVarUTF8(HWND hWnd, WindowVarType type, void* ret)
 			if (ret) {
 				char* utf = EncodeUTF8(title);
 				strcpy((char*)ret, utf);
-				delete utf;
+				free(utf);
 			}
 			break;
 		}
@@ -1276,7 +1275,7 @@ BOOL SetWindowVarUTF8(HWND hWnd, WindowVarType type, void* value)
 			 //if (pBrowserView->m_pBrowserFrameGlue)
 		      //pBrowserView->m_pBrowserFrameGlue->SetBrowserFrameTitle(A2CW((char*)value));
 			result = TRUE;
-			delete ws;
+			free(ws);
 			break;
 
 		case Window_TextZoom: {
@@ -1289,7 +1288,7 @@ BOOL SetWindowVarUTF8(HWND hWnd, WindowVarType type, void* value)
 		case Window_URL:
 			ws = WDecodeUTF8((char*)value);
 			browser->LoadURL(W2CT(ws));
-			delete ws;
+			free(ws);
 			break;
 	}
 
@@ -1328,7 +1327,7 @@ int GetGlobalVar(enum PREFTYPE type, char *preference, void *ret) {
 			 else {
 				 USES_CONVERSION;
 			    wchar_t* uret = new wchar_t[GetWindowVar(NULL, Window_SelectedText, 0) + 1];
-				int retlen = GetWindowVar(NULL, Window_SelectedText, ret);
+				int retlen = GetWindowVar(NULL, Window_SelectedText, uret);
 				strcpy((char*)ret, W2A(uret));
 				delete [] uret;
 				return retlen;
@@ -1763,7 +1762,7 @@ long GetFolderUTF8(FolderType type, char* path, size_t size)
    if (path) {
 	  char* utf = EncodeUTF8(csPath);
       strncpy(path, utf, size);
-	  delete utf;
+	  free(utf);
       path[size-1] = 0;
    }
    return csPath.GetLength();
@@ -2287,7 +2286,8 @@ BOOL CPlugins::TestLoad(LPCTSTR file, const char *description)
    if (load == -1) {
       CString message, title;
       title.LoadString(IDS_NEW_PLUGIN_FOUND_TITLE);
-      message.Format(IDS_NEW_PLUGIN_FOUND, theApp.lang.Translate(A2CT(description)));
+      CString desc = theApp.lang.Translate(A2CT(description));
+      message.Format(IDS_NEW_PLUGIN_FOUND, desc);
 
       if (MessageBox(NULL, message, title, MB_YESNO) == IDYES)
          load = 1;
@@ -2366,7 +2366,6 @@ kmeleonPlugin * CPlugins::Load(CString file)
    else
       kPlugin->kFuncs = &kmelFuncs;
    kPlugin->dllname = safe_strdup(T2CA(pluginName));
-
    int loaded = kPlugin->loaded = TestLoad(pluginName, kPlugin->description);
    if (kPlugin->version < KMEL_PLUGIN_VER_MAJOR
 /*#ifdef _UNICODE	  
@@ -2452,7 +2451,7 @@ void CPlugins::UnLoadAll()
             FreeLibrary(kPlugin->hDllInstance);
          }
          else  { // the plugin was disabled, delete the copied description
-            delete kPlugin->description;
+            delete [] kPlugin->description;
             delete kPlugin;
          }
       }

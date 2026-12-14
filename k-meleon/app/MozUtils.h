@@ -4,6 +4,8 @@
 
 #include "stdafx.h"
 
+class mozIDOMWindowProxy; /* forward declaration */
+
 nsString CStringToNSString(LPCTSTR aStr);
 nsCString CStringToNSCString(LPCTSTR aStr);
 nsCString CStringToNSUTF8String(LPCTSTR aStr);
@@ -11,7 +13,10 @@ nsCString CStringToNSUTF8String(LPCTSTR aStr);
 //__forceinline PRUnichar* CStringToPRUnichar(LPCTSTR aStr) 
 //{USES_CONVERSION; return T2W(aStr);}
 
-#define CStringToPRUnichar(str) CT2W(str)
+// PRUnichar is char16_t in the UXP SDK, while the ATL conversion helpers deal
+// in wchar_t. The two are layout compatible on Windows, so reinterpret the
+// buffer instead of relying on CT2W (which yields wchar_t*).
+#define CStringToPRUnichar(str) (reinterpret_cast<const PRUnichar*>(static_cast<const wchar_t*>(str)))
 
 CString PRUnicharToCString(const PRUnichar* str);
 CString NSStringToCString(const nsString& aStr);
@@ -22,9 +27,9 @@ bool ZipExtractFiles(nsIFile* zipFile, nsIFile* dir);
 nsresult NewURI(nsIURI **result, const nsACString &spec);
 nsresult NewURI(nsIURI **result, const nsAString &spec);
 nsresult GetDOMEventTarget (nsIWebBrowser* aWebBrowser, nsIDOMEventTarget** aTarget);
-CWnd* CWndForDOMWindow(nsIDOMWindow *aWindow);
+CWnd* CWndForDOMWindow(mozIDOMWindowProxy *aWindow);
 CString GetUriForDocument(nsIDOMDocument *aWindow);
-CString GetUriForDOMWindow(nsIDOMWindow *aWindow);
+CString GetUriForDOMWindow(mozIDOMWindowProxy *aWindow);
 
 CString GetMozDirectory(const char* dirName);
 BOOL GetLinkTitleAndHref(nsIDOMNode* node, CString& aHref, CString& aTitle);
@@ -38,7 +43,7 @@ CString GetSearchURL(LPCTSTR query);
 
 bool GetFrameURL(nsIWebBrowser* aWebBrowser, nsIDOMNode* aNode, nsString& url);
 bool RunJS(const wchar_t* userScript, CString& result);
-bool InjectJS(nsIDOMWindow* dom, const wchar_t* userScript, CString& result);
+bool InjectJS(mozIDOMWindowProxy* dom, const wchar_t* userScript, CString& result);
 BOOL LogMessage(const char* category, const char* message, const char* file, uint32_t line, uint32_t flags);
 
 interface IDownloadObserver {
@@ -63,10 +68,10 @@ public:
 		mObserver(observer) {		
 	}
 
+protected:
 	virtual ~streamListener() { 
 		if (mObserver) delete mObserver;
 	}
-protected:
 	IDownloadObserver* mObserver;
 	CComPtr<IStream> mStream;
 	CString mPath;

@@ -26,7 +26,7 @@
 #include "MozUtils.h"
 
 
-extern CWnd* CWndForDOMWindow(nsIDOMWindow *aWindow);
+extern CWnd* CWndForDOMWindow(mozIDOMWindowProxy *aWindow);
 
 NS_IMPL_ISUPPORTS(CCookiePromptService, nsICookiePromptService)
 
@@ -36,7 +36,7 @@ CCookiePromptService::CCookiePromptService(){
 CCookiePromptService::~CCookiePromptService() {
 }
 
-NS_IMETHODIMP CCookiePromptService::CookieDialog(nsIDOMWindow *parent, nsICookie *aCookie, const nsACString & hostname, PRInt32 cookiesFromHost, bool changingCookie, bool *rememberDecision, PRInt32 *_retval)
+NS_IMETHODIMP CCookiePromptService::CookieDialog(mozIDOMWindowProxy *parent, nsICookie *aCookie, const nsACString & hostname, PRInt32 cookiesFromHost, bool changingCookie, bool *rememberDecision, PRInt32 *_retval)
 {
 	NS_ENSURE_ARG_POINTER(aCookie);
 
@@ -77,7 +77,7 @@ NS_IMETHODIMP CCookiePromptService::CookieDialog(nsIDOMWindow *parent, nsICookie
 	return NS_OK;
 }
 
-// Boû‘e de dialogue CConfimCookieDialog
+// Boï¿½ï¿½e de dialogue CConfimCookieDialog
 
 //IMPLEMENT_DYNAMIC(CConfirmCookieDialog, CDialog)
 CConfirmCookieDialog::CConfirmCookieDialog(CWnd* pParent, const TCHAR* pText, BOOL bAcceptSite)

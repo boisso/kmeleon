@@ -30,6 +30,7 @@
 #include "nsPIDOMWindow.h"
 #include "nsEmbedString.h"
 #include "nsIDocShell.h"
+#include "nsIInterfaceRequestorUtils.h"
 #include "nsIDOMDocument.h"
 
 #include "kmeleon_plugin.h"
@@ -47,9 +48,11 @@ public:
 		mhWnd = hwnd;
 	}
 
+protected:
 	~CDomEventListener()
 	{		
 	}
+public:
 
 	BOOL Init(HWND hwnd)
 	{
@@ -112,12 +115,22 @@ protected:
 	nsresult GetDOMEventTarget (nsIWebBrowser* aWebBrowser, nsIDOMEventTarget** aTarget)
 	{
 		NS_ENSURE_ARG(aWebBrowser);
-		nsCOMPtr<nsIDOMWindow> domWin;
-		aWebBrowser->GetContentDOMWindow(getter_AddRefs(domWin));
-		NS_ENSURE_TRUE (domWin, NS_ERROR_FAILURE);
-		nsCOMPtr<nsPIDOMWindow> pidomWin = do_QueryInterface(domWin);
 
-		return pidomWin->GetWindowRoot(aTarget);
+		nsCOMPtr<nsIDocShell> docShell(do_GetInterface(aWebBrowser));
+		NS_ENSURE_TRUE(docShell, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsPIDOMWindowOuter> piWin(do_GetInterface(docShell));
+		NS_ENSURE_TRUE(piWin, NS_ERROR_FAILURE);
+
+		mozilla::dom::EventTarget* eventTarget = piWin->GetChromeEventHandler();
+		NS_ENSURE_TRUE(eventTarget, NS_ERROR_FAILURE);
+
+		nsCOMPtr<nsIDOMEventTarget> target = do_QueryInterface(eventTarget);
+		NS_ENSURE_TRUE(target, NS_ERROR_FAILURE);
+
+		*aTarget = target;
+		NS_ADDREF(*aTarget);
+		return NS_OK;
 	}
 
 	HWND mhWnd;

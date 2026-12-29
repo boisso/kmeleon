@@ -351,6 +351,84 @@ bool CFavIconList::GetFaviconForPage(nsIURI* aPageURI, nsIURI** _retval)
 	return true;
 }
 
+// Looks up the address of the icon of a page, then the icon.
+class PageIconCallback : public nsIFaviconDataCallback
+{
+public:
+	NS_DECL_ISUPPORTS
+
+	PageIconCallback(nsIURI* aPage, const CString& aUrl, HWND aWindow) :
+		mPage(aPage), mUrl(aUrl), mWindow(aWindow), mHasURL(false) {}
+
+	NS_IMETHOD OnComplete(nsIURI* aFaviconURI, uint32_t aDataLen,
+	                      const uint8_t* aData, const nsACString& aMimeType) override
+	{
+		if (!::IsWindow(mWindow)) return NS_OK;
+
+		int index;
+		if (!mHasURL) {
+			mHasURL = true;
+			mIcon = aFaviconURI ? aFaviconURI : mPage.get();
+			if (!theApp.favicons.LookupIcon(mIcon, index)) {
+				nsCOMPtr<mozIAsyncFavicons> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
+				return fis ? fis->GetFaviconDataForPage(mPage, this) : NS_OK;
+			}
+		}
+		else {
+			if (!aDataLen || !aData) return NS_OK;
+			// Another page with the same icon could have been faster.
+			if (!theApp.favicons.LookupIcon(mIcon, index)) {
+				nsCString spec;
+				mIcon->GetSpec(spec);
+				index = theApp.favicons.AddIconData(spec.get(), aData, aDataLen);
+			}
+		}
+		::SendMessage(mWindow, UWM_PAGEICON, index, (LPARAM)&mUrl);
+		return NS_OK;
+	}
+
+private:
+	virtual ~PageIconCallback() {}
+
+	nsCOMPtr<nsIURI> mPage, mIcon;
+	CString mUrl;
+	HWND mWindow;
+	bool mHasURL;
+};
+
+NS_IMPL_ISUPPORTS(PageIconCallback, nsIFaviconDataCallback)
+
+void CFavIconList::RequestIconForPage(const CString& aUrl, HWND aWindow)
+{
+	nsCOMPtr<mozIAsyncFavicons> fis = do_GetService("@mozilla.org/browser/favicon-service;1");
+	if (!fis) return;
+
+	nsCOMPtr<nsIURI> URI;
+	nsresult rv = NewURI(getter_AddRefs(URI), CStringToNSCString(aUrl));
+	if (NS_FAILED(rv) || !URI) return;
+
+	RefPtr<PageIconCallback> cb = new PageIconCallback(URI, aUrl, aWindow);
+	fis->GetFaviconURLForPage(URI, cb);
+}
+
+bool CFavIconList::LookupIcon(nsIURI* aURI, int& aIndex)
+{
+	nsCString spec;
+	aURI->GetSpec(spec);
+	if (!m_urlMap.Lookup(NSCStringToCString(spec), aIndex)) return false;
+	aIndex += m_iOffset;
+	return true;
+}
+
+int CFavIconList::AddIconData(const char* uri, const uint8_t* aData, uint32_t aLength)
+{
+	CComPtr<IStream> stream;
+	stream.Attach(SHCreateMemStream(aData, aLength));
+	KmImage img;
+	img.Load(stream);
+	return AddIcon(uri, &img, nullptr);
+}
+
 int CFavIconList::GetIconForPage(const TCHAR* aUrl)
 {
 	int index = GetDefaultIcon();

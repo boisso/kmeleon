@@ -48,6 +48,7 @@ BEGIN_MESSAGE_MAP(CACListBox, CListBox)
 	ON_WM_CREATE()
 	ON_WM_MOUSEMOVE()
 	ON_WM_MOUSEWHEEL()
+	ON_MESSAGE(UWM_PAGEICON, OnPageIcon)
 END_MESSAGE_MAP()
 
 
@@ -287,6 +288,15 @@ void CACListBox::MeasureItem(LPMEASUREITEMSTRUCT lpMeasureItemStruct)
 	ReleaseDC(pDC);
 } 
 
+LRESULT CACListBox::OnPageIcon(WPARAM wParam, LPARAM lParam)
+{
+	int icon = (int)wParam;
+	m_icons[*(const CString*)lParam] = icon;
+	if (icon != theApp.favicons.GetDefaultIcon())
+		Invalidate(FALSE);
+	return 0;
+}
+
 void CACListBox::DrawItem(LPDRAWITEMSTRUCT lpDrawItemStruct) 
 {
 	// TODO: Add your code to draw the specified item
@@ -328,7 +338,15 @@ void CACListBox::DrawItem(LPDRAWITEMSTRUCT lpDrawItemStruct)
 	lpDrawItemStruct->rcItem.left += 2;
 	CImageList* iconList = theApp.favicons.GetSizedList();
 	int topMargin = (lpDrawItemStruct->rcItem.bottom - lpDrawItemStruct->rcItem.top - theApp.skin.GetDefHeight()) / 2;
-	iconList->Draw(&dc, theApp.favicons.GetIconForPage(strText), 
+	// Waiting for the icon here would run other events, and these can replace the
+	// results while they are being drawn.
+	int icon;
+	if (!m_icons.Lookup(strText, icon)) {
+		icon = theApp.favicons.GetDefaultIcon();
+		m_icons[strText] = icon;
+		theApp.favicons.RequestIconForPage(strText, m_hWnd);
+	}
+	iconList->Draw(&dc, icon, 
 		CPoint(lpDrawItemStruct->rcItem.left, lpDrawItemStruct->rcItem.top + topMargin), 
 		ILD_TRANSPARENT);
 	lpDrawItemStruct->rcItem.left += theApp.skin.GetDefWidth() + 2;
@@ -396,6 +414,7 @@ void CUrlBarEdit::StopACSession()
 	if (m_list&&IsWindow(m_list->m_hWnd))
 	{
 		m_list->ResetContent();
+		m_list->ForgetIcons();
 		m_list->ShowWindow(SW_HIDE);
 	}
 }

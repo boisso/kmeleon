@@ -58,6 +58,11 @@ public:
 
 	bool CFavIconList::GetFaviconForPage(nsIURI* aPageURI, nsIURI** _retval);
 	int GetIconForPage(const TCHAR* uri);
+	// Doesn't wait for the icon: UWM_PAGEICON is sent to the window later, with the
+	// index of the icon and the address of the page (a const CString*).
+	void RequestIconForPage(const CString& aUrl, HWND aWindow);
+	int AddIconData(const char* uri, const uint8_t* aData, uint32_t aLength);
+	bool LookupIcon(nsIURI* aURI, int& aIndex);
 	int GetIcon(nsIURI* aUri, nsIURI* aPageURI = NULL, BOOL download = FALSE);
 	CImageList* GetSizedList() {return &mSized;}
 	void RefreshIcon(nsIURI* aURI);

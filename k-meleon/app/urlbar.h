@@ -43,6 +43,7 @@ public:
 	void AutoComplete(CString&);
 	void OnResult(ACResult* result);
 	void ResetContent();
+	void ForgetIcons() { m_icons.RemoveAll(); }
 
 	BOOL m_bBack;
 	DECLARE_MESSAGE_MAP()
@@ -52,6 +53,7 @@ public:
 	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
 	virtual void DrawItem(LPDRAWITEMSTRUCT lpDrawItemStruct);
 	virtual void MeasureItem(LPMEASUREITEMSTRUCT lpMeasureItemStruct);
+	afx_msg LRESULT OnPageIcon(WPARAM wParam, LPARAM lParam);
 
 public:
 	afx_msg BOOL OnMouseWheel(UINT nFlags, short zDelta, CPoint pt);
@@ -59,6 +61,7 @@ public:
 
 protected:
 	CAutoPtr<ACResult> mResult;
+	CMap<CString, LPCTSTR, int, int&> m_icons; // Of the pages in the list
 	CEdit *m_edit;
 	CFont m_font;		
 	int m_ignoreMousemove;

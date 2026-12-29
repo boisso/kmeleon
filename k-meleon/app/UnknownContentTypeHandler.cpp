@@ -591,7 +591,7 @@ NS_IMPL_ISUPPORTS(CProgressDialog, nsITransfer, nsIWebProgressListener2, nsIWebP
 
 CProgressDialog::~CProgressDialog(){
 	if (mUri)
-		delete mUri;
+		free(mUri); // Allocated by strdup
 }
 
 NS_IMETHODIMP CProgressDialog::OnProgressChange64(nsIWebProgress *aWebProgress, nsIRequest *aRequest, PRInt64 aCurSelfProgress, PRInt64 aMaxSelfProgress, PRInt64 aCurTotalProgress, PRInt64 aMaxTotalProgress)

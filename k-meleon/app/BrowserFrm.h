@@ -319,6 +319,9 @@ protected:
 	afx_msg void OnWindowPrev();
 	afx_msg LRESULT RefreshToolBarItem(WPARAM ItemID, LPARAM unused);
 	afx_msg LRESULT RefreshMRUList(WPARAM ItemID, LPARAM unused);
+	afx_msg void OnNcPaint();
+	afx_msg BOOL OnNcActivate(BOOL bActive);
+	BOOL HasThinBorder() { return (GetStyle() & (WS_CAPTION | WS_THICKFRAME)) == WS_BORDER; }
 	afx_msg void ToggleToolBar(UINT uID);
 	afx_msg void ToggleToolbarLock();
 	afx_msg void OnUpdateToggleToolbarLock(CCmdUI* pCmdUI);

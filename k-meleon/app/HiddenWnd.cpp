@@ -175,6 +175,10 @@ LRESULT CHiddenWnd::OnShowBrowser(WPARAM URI, LPARAM lParam) {
 
 BOOL CHiddenWnd::ShowBrowser(LPTSTR URI, BOOL webapp, BOOL atStart) {
 
+   // Only spaces may be left of a command line which had nothing but switches.
+   while (URI && (*URI == _T(' ') || *URI == _T('\t')))
+      URI++;
+
    // if we already have a browser, load home page (if necessary), and show the window
   /* if (m_bPersisting && m_bPreloadWindow) {
       if (URI && *URI) {

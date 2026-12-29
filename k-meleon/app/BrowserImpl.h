@@ -100,6 +100,7 @@ protected:
    nsCOMPtr<nsIWebBrowser> mWebBrowser;
    PRUint32 mChromeFlags;
    PRBool mChromeLoaded;
+   PRBool mMovedByScript;
 };
 
 class CFavIconListener : public nsIDOMEventListener

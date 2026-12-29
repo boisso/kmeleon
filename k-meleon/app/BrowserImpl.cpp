@@ -100,6 +100,7 @@ CBrowserImpl::CBrowserImpl()
     mWebBrowser = nullptr;
 	mChromeFlags = 0;
 	mChromeLoaded = false;
+	mMovedByScript = PR_FALSE;
 	mIsPrinting = false;
 }
 
@@ -439,9 +440,18 @@ NS_IMETHODIMP CBrowserImpl::SetDimensions(PRUint32 aFlags, PRInt32 x, PRInt32 y,
 	}
 	else
 	{
-		flags |= SWP_NOSIZE;
-		wp.rcNormalPosition.left = x;
-		wp.rcNormalPosition.top = y;
+		if (!mChromeLoaded)
+			mMovedByScript = PR_TRUE;
+
+		// SetWindowPlacement would bring back a window moved off the screen.
+		if (wp.showCmd == SW_SHOWNORMAL)
+		{
+			frame->SetWindowPos(NULL, x, y, 0, 0, flags | SWP_NOSIZE);
+			return NS_OK;
+		}
+
+		// Move all the sides, else the window is resized.
+		OffsetRect(&wp.rcNormalPosition, x - wp.rcNormalPosition.left, y - wp.rcNormalPosition.top);
 	}
 
 	if (!mChromeLoaded && (mChromeFlags & nsIWebBrowserChrome::CHROME_OPENAS_CHROME))

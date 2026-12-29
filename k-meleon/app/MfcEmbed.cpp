@@ -872,6 +872,14 @@ CBrowserFrame* CMfcEmbedApp::CreateNewBrowserFrame(PRUint32 chromeMask,
       if( !(chromeMask & nsIWebBrowserChrome::CHROME_TITLEBAR) )
          style &= ~WS_CAPTION; // No caption      
 
+      // WS_CAPTION includes WS_BORDER. A bare popup, like the one of an add-on
+      // button, needs it to stand out from the page. Notifications are dialogs
+      // and have a border of their own.
+      if ((chromeMask & nsIWebBrowserChrome::CHROME_WINDOW_POPUP) &&
+          (chromeMask & nsIWebBrowserChrome::CHROME_WINDOW_BORDERS) &&
+          !(chromeMask & nsIWebBrowserChrome::CHROME_OPENAS_DIALOG))
+         style |= WS_BORDER;
+
       if (!theApp.preferences.bDisableResize) {   
          if( !(chromeMask & nsIWebBrowserChrome::CHROME_WINDOW_RESIZE) ) {
              // Can't resize this window

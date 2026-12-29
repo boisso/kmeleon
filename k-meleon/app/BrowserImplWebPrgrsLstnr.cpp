@@ -131,7 +131,9 @@ NS_IMETHODIMP CBrowserImpl::OnStateChange(nsIWebProgress *progress,
 			//if (pThis->m_chromeMask & nsIWebBrowserChrome::CHROME_CENTER_SCREEN)
 			HWND h = m_pBrowserFrameGlue->GetBrowserFrameNativeWnd();
 			CWnd* frame = CWnd::FromHandle(h);
-			frame->CenterWindow();
+			// But not a window that its opener has put somewhere.
+			if (!mMovedByScript || (mChromeFlags & nsIWebBrowserChrome::CHROME_OPENAS_DIALOG))
+				frame->CenterWindow();
 
 			SetVisibility(PR_TRUE);
 		}

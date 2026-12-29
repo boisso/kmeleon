@@ -105,6 +105,8 @@ BEGIN_MESSAGE_MAP(CBrowserFrame, CFrameWnd)
     ON_COMMAND(ID_WINDOW_PREV, OnWindowPrev)
 
     ON_MESSAGE(UWM_REFRESHMRULIST, RefreshMRUList)
+    ON_WM_NCPAINT()
+    ON_WM_NCACTIVATE()
 #ifdef INTERNAL_SITEICONS
 	ON_MESSAGE(UWM_NEWSITEICON, OnNewSiteIcon)
 #endif
@@ -892,6 +894,29 @@ void CMyStatusBar::RefreshPanes()
         pFrame->m_wndProgressBar.MoveWindow(&rc);
 
 	delete [] indicators;
+}
+
+// The border of popups without a title bar. By default it has the color of the
+// window text, which is much darker than the borders of other windows.
+void CBrowserFrame::OnNcPaint()
+{
+	if (!HasThinBorder()) {
+		Default();
+		return;
+	}
+	CWindowDC dc(this);
+	CRect rect;
+	GetWindowRect(&rect);
+	rect.OffsetRect(-rect.left, -rect.top);
+	::FrameRect(dc.GetSafeHdc(), &rect, ::GetSysColorBrush(COLOR_ACTIVEBORDER));
+}
+
+BOOL CBrowserFrame::OnNcActivate(BOOL bActive)
+{
+	// -1: don't draw the default border.
+	if (HasThinBorder())
+		return (BOOL)DefWindowProc(WM_NCACTIVATE, bActive, -1);
+	return CFrameWnd::OnNcActivate(bActive);
 }
 
 BOOL CMyStatusBar::RemoveIcon(UINT nID)

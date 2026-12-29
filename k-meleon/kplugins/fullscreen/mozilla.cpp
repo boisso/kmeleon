@@ -29,6 +29,21 @@ NS_IMETHODIMP CDomEventListener::HandleEvent (nsIDOMEvent* aEvent)
 {
 	nsresult rv;
 
+	nsEmbedString type;
+	aEvent->GetType(type);
+	if (type.Equals(NS_LITERAL_STRING("fullscreen"))) {
+		// Sent when the browser enters or leaves fullscreen. There is no other
+		// event when the fullscreen page is gone.
+		bool stillFullscreen = false;
+		if (!mFullscreenDoc) return NS_OK;
+		mFullscreenDoc->GetMozFullScreen(&stillFullscreen);
+		if (!stillFullscreen) {
+			mFullscreenDoc = nullptr;
+			SetFullScreen(mhWnd, 0, true);
+		}
+		return NS_OK;
+	}
+
 	nsCOMPtr<nsIDOMEventTarget> eventTarget;
 	rv = aEvent->GetOriginalTarget(getter_AddRefs(eventTarget));
 	NS_ENSURE_SUCCESS(rv, rv);

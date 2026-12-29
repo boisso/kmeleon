@@ -71,7 +71,11 @@ public:
 
 		NS_ENSURE_SUCCESS(rv, FALSE);
 
-		
+		rv = mEventTarget->AddEventListener(NS_LITERAL_STRING("fullscreen"),
+							this, false);
+
+		NS_ENSURE_SUCCESS(rv, FALSE);
+
 		return TRUE;
 	}
 
@@ -86,9 +90,12 @@ public:
 		nsresult rv = GetDOMEventTarget(mWebBrowser, (getter_AddRefs(mEventTarget)));
 		NS_ENSURE_SUCCESS(rv, );
 
-		if (mEventTarget)
+		if (mEventTarget) {
 			mEventTarget->RemoveEventListener(NS_LITERAL_STRING("mozfullscreenchange"),
 				  this, false);
+			mEventTarget->RemoveEventListener(NS_LITERAL_STRING("fullscreen"),
+				  this, false);
+		}
 	}
 
 	void CancelFullScreen() 

@@ -225,6 +225,10 @@ void SetFullScreen(HWND hWnd, int fullscreen = -1, bool domFullscreen = false)
 	if (fullscreen != -1 && (fs->bFullScreen == fullscreen))
 		return;
 
+	// The page didn't make the window fullscreen, the user did
+	if (domFullscreen && !fullscreen && !fs->bDomFullScreen)
+		return;
+
 	if (!fs->bFullScreen) {
 		fs->bDomFullScreen = domFullscreen;
 		kPlugin.kFuncs->GetPreference(PREF_BOOL, "kmeleon.plugins.fullscreen.hide_rebar", &bHideReBar, (void *)&bHideReBar);
@@ -234,57 +238,23 @@ void SetFullScreen(HWND hWnd, int fullscreen = -1, bool domFullscreen = false)
 		kPlugin.kFuncs->GetPreference(PREF_BOOL, "kmeleon.plugins.fullscreen.hide_tabsbar", &bHideTabsBar, (void *)&bHideTabsBar);
 
 		RECT rectWindow;
-		RECT rectDesktop;
 
 		fs->bFullScreen=TRUE;
 
 		fs->wpOld.length = sizeof (fs->wpOld);
 		GetWindowPlacement(hWnd, &fs->wpOld);
-  
-		GetWindowRect(GetDesktopWindow(), &rectDesktop );
-		rectWindow = rectDesktop;
 
-		APPBARDATA abd;
-		abd.cbSize = sizeof(abd);
-		UINT uState = (UINT) SHAppBarMessage(ABM_GETSTATE, &abd); 
-
-		if ((uState & ABS_ALWAYSONTOP) && !(uState & ABS_AUTOHIDE))
-		{
-			BOOL fResult = (BOOL) SHAppBarMessage(ABM_GETTASKBARPOS, &abd); 
-			if (!bHideTaskbar)
-			{
-				// Idiotic try to get the taskbar position
-				if (abd.rc.top - rectDesktop.top > 10)
-					rectWindow.bottom = abd.rc.top;
-				else if (rectDesktop.right - abd.rc.right > 10)
-					rectWindow.right -= abd.rc.right - abd.rc.left;
-					//rectWindow.left = abd.rc.right;
-				else if (rectDesktop.bottom - abd.rc.bottom > 10)
-					//rectWindow.top = abd.rc.bottom;
-					rectWindow.bottom -= abd.rc.bottom - abd.rc.top;
-				else
-					rectWindow.right = abd.rc.left;
-			}
-
-			else if (abd.rc.left <= 1 && abd.rc.top <= 1)
-			{
-				if (abd.rc.right >= rectDesktop.right) {
-					rectWindow.top -= (abd.rc.bottom-abd.rc.top);
-					rectWindow.bottom -= abd.rc.bottom - abd.rc.top ;
-				}
-				else if (abd.rc.bottom >= rectDesktop.bottom) {
-					rectWindow.left -= (abd.rc.right-abd.rc.left);
-					rectWindow.right -= abd.rc.right - abd.rc.left ;
-				}
-			}
-		}
+		// Use the monitor the window is on. Its work area is the part that
+		// isn't covered by the taskbar.
+		MONITORINFO mi;
+		mi.cbSize = sizeof(mi);
+		GetMonitorInfo(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &mi);
+		rectWindow = bHideTaskbar ? mi.rcMonitor : mi.rcWork;
 
 		AdjustWindowRectEx(&rectWindow, GetWindowLong(hWnd, GWL_STYLE), (GetMenu(hWnd)?true:false), GetWindowLong(hWnd, GWL_EXSTYLE)); 
-    	    
-		/* rectWindow.top    -= 1;
-		rectWindow.left   -= 1;
-		rectWindow.bottom += 1;
-		rectWindow.right  += 1;*/
+
+		// SetWindowPlacement coordinates are relative to the work area
+		OffsetRect(&rectWindow, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
 
 		rectFullScreenWindowRect = rectWindow;
 		wpNew = fs->wpOld;
